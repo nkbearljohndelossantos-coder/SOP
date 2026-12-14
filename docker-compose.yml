@@ -1,0 +1,18 @@
+services:
+  nkb_sop_app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nkb_sop_app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4050:4000"
+    environment:
+      - TZ=Asia/Manila
+      - SOP_ADDR=:4000
+      - SOP_DATA_DIR=/app/data
+      - SOP_BROWSER_PATH=/usr/bin/chromium
+      - SOP_SECURE_COOKIE=true
+    volumes:
+      - ./data:/app/data
+    shm_size: "512m"
