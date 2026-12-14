@@ -35,8 +35,13 @@ func (a *App) HandleAdminCreateInvite(w http.ResponseWriter, r *http.Request) {
 	}
 
 	hours, _ := strconv.Atoi(r.FormValue("expiry_hours"))
-	if hours <= 0 || hours > 720 {
-		hours = 72 // default 3 days
+	if hours <= 0 || hours > 8760 {
+		hours = 168 // default 7 days
+	}
+
+	maxUses, err := strconv.Atoi(strings.TrimSpace(r.FormValue("max_uses")))
+	if err != nil || maxUses < 0 {
+		maxUses = 0 // 0 = Unlimited (Multiple Users)
 	}
 
 	if email != "" {
@@ -58,17 +63,21 @@ func (a *App) HandleAdminCreateInvite(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	expiresAt := now.Add(time.Duration(hours) * time.Hour)
 
-	_, err := a.DB.Exec(`
-		INSERT INTO registration_invites (token, email, position_hint, role, is_approver, created_by, expires_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, token, email, posHint, role, isApprover, admin.ID, expiresAt, now)
+	_, err = a.DB.Exec(`
+		INSERT INTO registration_invites (token, email, position_hint, role, is_approver, max_uses, use_count, created_by, expires_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+	`, token, email, posHint, role, isApprover, maxUses, admin.ID, expiresAt, now)
 	if err != nil {
 		a.setFlashError(w, "Failed to create registration invite: "+err.Error())
 		http.Redirect(w, r, "/admin?tab=invites", http.StatusSeeOther)
 		return
 	}
 
-	details := fmt.Sprintf("Generated registration invite (Role: %s, Approver: %v)", role, isApprover == 1)
+	limitStr := "Unlimited"
+	if maxUses > 0 {
+		limitStr = fmt.Sprintf("Max %d", maxUses)
+	}
+	details := fmt.Sprintf("Generated registration invite (Role: %s, Approver: %v, Limit: %s)", role, isApprover == 1, limitStr)
 	if email != "" {
 		details += " for " + email
 	}
@@ -87,7 +96,7 @@ func (a *App) HandleAdminRevokeInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, _ = a.DB.Exec(`DELETE FROM registration_invites WHERE id = ? AND used_at IS NULL`, invID)
+	_, _ = a.DB.Exec(`DELETE FROM registration_invites WHERE id = ?`, invID)
 	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'INVITE_REVOKED', ?, ?)`,
 		admin.ID, admin.FullName, fmt.Sprintf("Revoked invite #%d", invID), auth.ClientIP(r))
 
@@ -236,10 +245,15 @@ func (a *App) HandleRegisterSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
-	// Atomically ensure invite has not been used concurrently
-	var stillUnused int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM registration_invites WHERE id = ? AND used_at IS NULL`, inv.ID).Scan(&stillUnused); err != nil || stillUnused == 0 {
-		a.setFlashError(w, "This registration link has already been used.")
+	// Atomically verify invite is still within its usage limit
+	var curMax, curUses int
+	if err := tx.QueryRow(`SELECT max_uses, use_count FROM registration_invites WHERE id = ?`, inv.ID).Scan(&curMax, &curUses); err != nil {
+		a.setFlashError(w, "This registration link is no longer valid.")
+		http.Redirect(w, r, "/register/"+token, http.StatusSeeOther)
+		return
+	}
+	if curMax > 0 && curUses >= curMax {
+		a.setFlashError(w, "This registration link has reached its maximum number of registrations.")
 		http.Redirect(w, r, "/register/"+token, http.StatusSeeOther)
 		return
 	}
@@ -255,8 +269,14 @@ func (a *App) HandleRegisterSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	newUserID, _ := res.LastInsertId()
 
-	if _, err := tx.Exec(`UPDATE registration_invites SET used_at = ?, used_by_user_id = ? WHERE id = ?`, now, newUserID, inv.ID); err != nil {
-		a.setFlashError(w, "Could not finalize registration invite.")
+	if _, err := tx.Exec(`
+		UPDATE registration_invites
+		SET use_count = use_count + 1,
+		    used_at = ?,
+		    used_by_user_id = ?
+		WHERE id = ?
+	`, now, newUserID, inv.ID); err != nil {
+		a.setFlashError(w, "Could not update registration invite usage.")
 		http.Redirect(w, r, "/register/"+token, http.StatusSeeOther)
 		return
 	}
@@ -282,11 +302,13 @@ func (a *App) getInviteByToken(token string) (*models.RegistrationInvite, error)
 	var usedAt sql.NullTime
 	err := a.DB.QueryRow(`
 		SELECT i.id, i.token, i.email, i.position_hint, i.role, i.is_approver,
+		       i.max_uses, i.use_count,
 		       i.created_by, u.full_name, i.expires_at, i.used_at, i.created_at
 		FROM registration_invites i
 		JOIN users u ON u.id = i.created_by
 		WHERE i.token = ?
 	`, token).Scan(&inv.ID, &inv.Token, &inv.Email, &inv.PositionHint, &inv.Role, &isAp,
+		&inv.MaxUses, &inv.UseCount,
 		&inv.CreatedBy, &inv.CreatedByName, &inv.ExpiresAt, &usedAt, &inv.CreatedAt)
 	if err != nil {
 		return nil, err
@@ -302,6 +324,7 @@ func (a *App) getInviteByToken(token string) (*models.RegistrationInvite, error)
 func (a *App) listInvites() []models.RegistrationInvite {
 	rows, err := a.DB.Query(`
 		SELECT i.id, i.token, i.email, i.position_hint, i.role, i.is_approver,
+		       i.max_uses, i.use_count,
 		       i.created_by, c.full_name, i.expires_at, i.used_at, COALESCE(u.full_name, ''), i.created_at
 		FROM registration_invites i
 		JOIN users c ON c.id = i.created_by
@@ -320,6 +343,7 @@ func (a *App) listInvites() []models.RegistrationInvite {
 		var isAp int
 		var usedAt sql.NullTime
 		if err := rows.Scan(&inv.ID, &inv.Token, &inv.Email, &inv.PositionHint, &inv.Role, &isAp,
+			&inv.MaxUses, &inv.UseCount,
 			&inv.CreatedBy, &inv.CreatedByName, &inv.ExpiresAt, &usedAt, &inv.UsedByName, &inv.CreatedAt); err == nil {
 			inv.IsApprover = isAp == 1
 			if usedAt.Valid {

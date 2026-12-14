@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 const (
 	RoleAdmin    = "admin"
@@ -180,6 +183,8 @@ type RegistrationInvite struct {
 	PositionHint  string     `json:"position_hint"`
 	Role          string     `json:"role"`
 	IsApprover    bool       `json:"is_approver"`
+	MaxUses       int        `json:"max_uses"` // 0 = unlimited
+	UseCount      int        `json:"use_count"`
 	CreatedBy     int64      `json:"created_by"`
 	CreatedByName string     `json:"created_by_name"`
 	ExpiresAt     time.Time  `json:"expires_at"`
@@ -189,15 +194,31 @@ type RegistrationInvite struct {
 }
 
 func (inv *RegistrationInvite) StatusLabel() string {
-	if inv.UsedAt != nil {
-		return "Used"
-	}
 	if time.Now().After(inv.ExpiresAt) {
 		return "Expired"
+	}
+	if inv.MaxUses > 0 && inv.UseCount >= inv.MaxUses {
+		return "Limit Reached"
 	}
 	return "Active"
 }
 
 func (inv *RegistrationInvite) IsValid() bool {
-	return inv.UsedAt == nil && time.Now().Before(inv.ExpiresAt)
+	if time.Now().After(inv.ExpiresAt) {
+		return false
+	}
+	if inv.MaxUses > 0 && inv.UseCount >= inv.MaxUses {
+		return false
+	}
+	return true
+}
+
+func (inv *RegistrationInvite) UsageLabel() string {
+	if inv.MaxUses == 0 {
+		if inv.UseCount == 1 {
+			return "1 registered (Unlimited)"
+		}
+		return fmt.Sprintf("%d registered (Unlimited)", inv.UseCount)
+	}
+	return fmt.Sprintf("%d / %d used", inv.UseCount, inv.MaxUses)
 }

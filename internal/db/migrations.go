@@ -150,6 +150,8 @@ CREATE TABLE IF NOT EXISTS registration_invites (
 	position_hint TEXT NOT NULL DEFAULT '',
 	role TEXT NOT NULL DEFAULT 'dept_head',
 	is_approver INTEGER NOT NULL DEFAULT 1,
+	max_uses INTEGER NOT NULL DEFAULT 0,
+	use_count INTEGER NOT NULL DEFAULT 0,
 	created_by INTEGER NOT NULL,
 	expires_at DATETIME NOT NULL,
 	used_at DATETIME,
@@ -171,8 +173,10 @@ func Migrate(conn *sql.DB) error {
 	if err := seedInitialData(conn); err != nil {
 		return err
 	}
-	// Safely add profile_locked column to existing databases (no-op if already exists)
+	// Safely add profile_locked and multi-use invite columns to existing databases (no-op if already present)
 	_, _ = conn.Exec(`ALTER TABLE users ADD COLUMN profile_locked INTEGER NOT NULL DEFAULT 0`)
+	_, _ = conn.Exec(`ALTER TABLE registration_invites ADD COLUMN max_uses INTEGER NOT NULL DEFAULT 0`)
+	_, _ = conn.Exec(`ALTER TABLE registration_invites ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0`)
 	// Ensure all SOP approvers are synced as copy recipients and remove any stale notifications
 	// referencing SOPs the user is no longer authorized to access.
 	_, _ = conn.Exec(`

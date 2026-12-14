@@ -168,13 +168,12 @@ func TestAdminInviteRegistrationFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Admin creates a one-time registration invite
+	// 1. Admin creates a MULTI-USER (Unlimited) registration invite link
 	form := url.Values{}
-	form.Set("email", "qa.head@nkbmanufacturing.com")
-	form.Set("position_hint", "QA Department Head")
 	form.Set("role", "dept_head")
 	form.Set("is_approver", "1")
-	form.Set("expiry_hours", "72")
+	form.Set("max_uses", "0")
+	form.Set("expiry_hours", "168")
 
 	req := httptest.NewRequest(http.MethodPost, "/admin/invites", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -182,57 +181,68 @@ func TestAdminInviteRegistrationFlow(t *testing.T) {
 	rec := httptest.NewRecorder()
 	app.HandleAdminCreateInvite(rec, req)
 
-	var token string
-	if err := conn.QueryRow(`SELECT token FROM registration_invites ORDER BY id DESC LIMIT 1`).Scan(&token); err != nil || token == "" {
-		t.Fatalf("expected registration invite token to be created, err=%v", err)
+	var multiToken string
+	if err := conn.QueryRow(`SELECT token FROM registration_invites ORDER BY id DESC LIMIT 1`).Scan(&multiToken); err != nil || multiToken == "" {
+		t.Fatalf("expected multi-use registration invite token, err=%v", err)
 	}
 
-	// 2. Invited user completes registration via /register/{token}
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	_ = mw.WriteField("employee_no", "NKB-0101")
-	_ = mw.WriteField("full_name", "Maria Santos")
-	_ = mw.WriteField("position", "QA Department Head")
-	_ = mw.WriteField("email", "qa.head@nkbmanufacturing.com")
-	_ = mw.WriteField("password", "StrongPass123")
-	_ = mw.WriteField("confirm_password", "StrongPass123")
-	_ = mw.WriteField("signature_data", makeCanvasDataURL(t))
-	_ = mw.Close()
+	// 2. First user registers via the multi-use link
+	submitReg := func(tok, empNo, fullName, pos, email string) {
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		_ = mw.WriteField("employee_no", empNo)
+		_ = mw.WriteField("full_name", fullName)
+		_ = mw.WriteField("position", pos)
+		_ = mw.WriteField("email", email)
+		_ = mw.WriteField("password", "StrongPass123")
+		_ = mw.WriteField("confirm_password", "StrongPass123")
+		_ = mw.WriteField("signature_data", makeCanvasDataURL(t))
+		_ = mw.Close()
 
-	regReq := httptest.NewRequest(http.MethodPost, "/register/"+token, &body)
-	regReq.SetPathValue("token", token)
-	regReq.Header.Set("Content-Type", mw.FormDataContentType())
-	regRec := httptest.NewRecorder()
-	app.HandleRegisterSubmit(regRec, regReq)
+		r := httptest.NewRequest(http.MethodPost, "/register/"+tok, &body)
+		r.SetPathValue("token", tok)
+		r.Header.Set("Content-Type", mw.FormDataContentType())
+		w := httptest.NewRecorder()
+		app.HandleRegisterSubmit(w, r)
+	}
 
-	newUser, err := authSvc.GetUserByEmail("qa.head@nkbmanufacturing.com")
+	submitReg(multiToken, "NKB-0101", "Maria Santos", "QA Department Head", "qa.head@nkbmanufacturing.com")
+	u1, err := authSvc.GetUserByEmail("qa.head@nkbmanufacturing.com")
 	if err != nil {
-		t.Fatalf("expected invited user to be registered, err=%v", err)
+		t.Fatalf("expected first user to register via multi-use link, err=%v", err)
 	}
-	if !newUser.ProfileLocked || !newUser.HasSignature() || !newUser.IsApprover || newUser.EmployeeNo != "NKB-0101" {
-		t.Fatalf("unexpected registered user state: locked=%v sig=%v ap=%v emp=%s",
-			newUser.ProfileLocked, newUser.HasSignature(), newUser.IsApprover, newUser.EmployeeNo)
+	if !u1.ProfileLocked || !u1.HasSignature() || !u1.IsApprover {
+		t.Fatalf("unexpected u1 state: locked=%v sig=%v ap=%v", u1.ProfileLocked, u1.HasSignature(), u1.IsApprover)
 	}
 
-	// 3. Reusing the exact same token MUST FAIL (one-time invite!)
-	var body2 bytes.Buffer
-	mw2 := multipart.NewWriter(&body2)
-	_ = mw2.WriteField("employee_no", "NKB-0102")
-	_ = mw2.WriteField("full_name", "Impostor User")
-	_ = mw2.WriteField("position", "Fake")
-	_ = mw2.WriteField("email", "impostor@nkb.local")
-	_ = mw2.WriteField("password", "StrongPass123")
-	_ = mw2.WriteField("confirm_password", "StrongPass123")
-	_ = mw2.WriteField("signature_data", makeCanvasDataURL(t))
-	_ = mw2.Close()
+	// 3. Second user registers using the EXACT SAME multi-use link -> MUST SUCCEED!
+	submitReg(multiToken, "NKB-0102", "Juan Dela Cruz", "Purchasing Department Head", "purchasing.head@nkbmanufacturing.com")
+	u2, err := authSvc.GetUserByEmail("purchasing.head@nkbmanufacturing.com")
+	if err != nil {
+		t.Fatalf("expected second user to register via the same multi-use link, err=%v", err)
+	}
+	if !u2.ProfileLocked || !u2.HasSignature() {
+		t.Fatalf("unexpected u2 state: locked=%v sig=%v", u2.ProfileLocked, u2.HasSignature())
+	}
 
-	regReq2 := httptest.NewRequest(http.MethodPost, "/register/"+token, &body2)
-	regReq2.SetPathValue("token", token)
-	regReq2.Header.Set("Content-Type", mw2.FormDataContentType())
-	regRec2 := httptest.NewRecorder()
-	app.HandleRegisterSubmit(regRec2, regReq2)
+	// 4. One-Time invite link (max_uses = 1) still blocks 2nd user!
+	formOne := url.Values{}
+	formOne.Set("role", "staff")
+	formOne.Set("max_uses", "1")
+	formOne.Set("expiry_hours", "24")
+	reqOne := httptest.NewRequest(http.MethodPost, "/admin/invites", strings.NewReader(formOne.Encode()))
+	reqOne.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqOne = reqOne.WithContext(auth.WithUser(reqOne.Context(), admin))
+	app.HandleAdminCreateInvite(httptest.NewRecorder(), reqOne)
 
-	if _, err := authSvc.GetUserByEmail("impostor@nkb.local"); err == nil {
-		t.Fatalf("SECURITY VIOLATION: used invite token allowed second registration!")
+	var oneToken string
+	_ = conn.QueryRow(`SELECT token FROM registration_invites ORDER BY id DESC LIMIT 1`).Scan(&oneToken)
+	submitReg(oneToken, "NKB-0103", "Valid Single User", "QC Analyst", "single@nkbmanufacturing.com")
+	submitReg(oneToken, "NKB-0104", "Blocked Second User", "Fake", "blocked@nkbmanufacturing.com")
+	if _, err := authSvc.GetUserByEmail("single@nkbmanufacturing.com"); err != nil {
+		t.Fatalf("expected single-use invite user to succeed")
+	}
+	if _, err := authSvc.GetUserByEmail("blocked@nkbmanufacturing.com"); err == nil {
+		t.Fatalf("expected 2nd user on max_uses=1 invite to be blocked")
 	}
 }
