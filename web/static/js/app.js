@@ -18,7 +18,8 @@ function initSignaturePad() {
   const hiddenInput = document.getElementById('signature-data-input');
   const clearBtn = document.getElementById('esign-clear');
   const undoBtn = document.getElementById('esign-undo');
-  const form = document.getElementById('esign-draw-form');
+  const lockForm = document.getElementById('profile-lock-form');
+  const fileInput = document.getElementById('signature-file-input');
   const colorSelect = document.getElementById('esign-color');
 
   let strokes = [];
@@ -104,14 +105,30 @@ function initSignaturePad() {
   if (undoBtn) {
     undoBtn.addEventListener('click', () => { strokes.pop(); redraw(); });
   }
-  if (form) {
-    form.addEventListener('submit', (e) => {
-      if (strokes.length === 0) {
+  if (lockForm) {
+    lockForm.addEventListener('submit', (e) => {
+      const hasExisting = lockForm.dataset.hasSig === 'true';
+      const hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+      const hasDrawn = strokes.length > 0;
+
+      if (!hasFile && hasDrawn) {
+        hiddenInput.value = canvas.toDataURL('image/png');
+      } else {
+        hiddenInput.value = '';
+      }
+
+      if (!hasExisting && !hasFile && !hasDrawn) {
         e.preventDefault();
-        alert('Please draw your E-Signature on the pad first.');
+        alert('Please draw or upload your official E-Signature before saving and locking your profile.');
         return;
       }
-      hiddenInput.value = canvas.toDataURL('image/png');
+
+      const ok = window.confirm(
+        'Once saved, your Employee Number, Full Name, Position, and E-Signature will be permanently locked and can no longer be edited. Continue?'
+      );
+      if (!ok) {
+        e.preventDefault();
+      }
     });
   }
 

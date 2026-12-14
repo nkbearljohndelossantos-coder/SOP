@@ -92,11 +92,16 @@
           </td>
           <td>
             {{if $u.IsActive}}<span class="badge badge-success">Active</span>{{else}}<span class="badge badge-danger">Disabled</span>{{end}}
+            {{if $u.ProfileLocked}}<span class="badge badge-muted">&#128274; Locked</span>{{else}}<span class="badge badge-warning">Editable</span>{{end}}
           </td>
           <td>
             <details>
               <summary class="btn btn-outline btn-sm" style="display:inline-flex;">Edit</summary>
               <form method="POST" action="/admin/users/{{$u.ID}}/update" style="margin-top:10px; min-width:250px; background:var(--surface-alt); padding:10px; border-radius:8px; border:1px solid var(--border);">
+                <div class="form-group" style="margin-bottom:8px;">
+                  <label class="form-label" style="font-size:12px;">Employee Number</label>
+                  <input class="form-control" name="employee_no" value="{{$u.EmployeeNo}}" required/>
+                </div>
                 <div class="form-group" style="margin-bottom:8px;">
                   <label class="form-label" style="font-size:12px;">Full Name</label>
                   <input class="form-control" name="full_name" value="{{$u.FullName}}" required/>
@@ -115,6 +120,7 @@
                 </div>
                 <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px; font-size:12.5px;">
                   <label><input type="checkbox" name="is_approver" value="1" {{if $u.IsApprover}}checked{{end}}/> In Approver Checklist</label>
+                  <label><input type="checkbox" name="profile_locked" value="1" {{if $u.ProfileLocked}}checked{{end}}/> Profile &amp; E-Sign Locked</label>
                   <label><input type="checkbox" name="is_active" value="1" {{if $u.IsActive}}checked{{end}}/> Account Active</label>
                 </div>
                 <div class="form-group" style="margin-bottom:8px;">

@@ -272,7 +272,7 @@ func (a *App) ListApprovers() []models.User {
 func (a *App) ListAllUsers() []models.User {
 	rows, err := a.DB.Query(`
 		SELECT u.id, u.employee_no, u.full_name, u.email, u.position,
-		       u.department_id, d.name, d.code, u.role, u.is_approver, u.signature_path, u.is_active, u.created_at
+		       u.department_id, d.name, d.code, u.role, u.is_approver, u.signature_path, u.profile_locked, u.is_active, u.created_at
 		FROM users u
 		JOIN departments d ON d.id = u.department_id
 		ORDER BY d.name ASC, u.full_name ASC
@@ -285,10 +285,11 @@ func (a *App) ListAllUsers() []models.User {
 	var out []models.User
 	for rows.Next() {
 		var u models.User
-		var isAp, isAct int
+		var isAp, profLocked, isAct int
 		if err := rows.Scan(&u.ID, &u.EmployeeNo, &u.FullName, &u.Email, &u.Position,
-			&u.DepartmentID, &u.DepartmentName, &u.DepartmentCode, &u.Role, &isAp, &u.SignaturePath, &isAct, &u.CreatedAt); err == nil {
+			&u.DepartmentID, &u.DepartmentName, &u.DepartmentCode, &u.Role, &isAp, &u.SignaturePath, &profLocked, &isAct, &u.CreatedAt); err == nil {
 			u.IsApprover = isAp == 1
+			u.ProfileLocked = profLocked == 1
 			u.IsActive = isAct == 1
 			out = append(out, u)
 		}

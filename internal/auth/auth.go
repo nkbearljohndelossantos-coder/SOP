@@ -126,7 +126,7 @@ func (s *Service) GetUserByEmail(email string) (*models.User, error) {
 	return s.scanUser(s.db.QueryRow(`
 		SELECT u.id, u.employee_no, u.full_name, u.email, u.password_hash, u.position,
 		       u.department_id, d.name, d.code, u.role, u.is_approver, u.signature_path,
-		       u.signing_pin_hash, u.is_active, u.created_at
+		       u.signing_pin_hash, u.profile_locked, u.is_active, u.created_at
 		FROM users u
 		JOIN departments d ON d.id = u.department_id
 		WHERE LOWER(u.email) = LOWER(?)
@@ -137,7 +137,7 @@ func (s *Service) GetUserByID(id int64) (*models.User, error) {
 	return s.scanUser(s.db.QueryRow(`
 		SELECT u.id, u.employee_no, u.full_name, u.email, u.password_hash, u.position,
 		       u.department_id, d.name, d.code, u.role, u.is_approver, u.signature_path,
-		       u.signing_pin_hash, u.is_active, u.created_at
+		       u.signing_pin_hash, u.profile_locked, u.is_active, u.created_at
 		FROM users u
 		JOIN departments d ON d.id = u.department_id
 		WHERE u.id = ?
@@ -146,16 +146,17 @@ func (s *Service) GetUserByID(id int64) (*models.User, error) {
 
 func (s *Service) scanUser(row *sql.Row) (*models.User, error) {
 	var u models.User
-	var isApprover, isActive int
+	var isApprover, profileLocked, isActive int
 	err := row.Scan(
 		&u.ID, &u.EmployeeNo, &u.FullName, &u.Email, &u.PasswordHash, &u.Position,
 		&u.DepartmentID, &u.DepartmentName, &u.DepartmentCode, &u.Role, &isApprover,
-		&u.SignaturePath, &u.SigningPINHash, &isActive, &u.CreatedAt,
+		&u.SignaturePath, &u.SigningPINHash, &profileLocked, &isActive, &u.CreatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
 	u.IsApprover = isApprover == 1
+	u.ProfileLocked = profileLocked == 1
 	u.IsActive = isActive == 1
 	return &u, nil
 }

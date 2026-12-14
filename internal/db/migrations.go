@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS users (
 	is_approver INTEGER NOT NULL DEFAULT 0,
 	signature_path TEXT NOT NULL DEFAULT '',
 	signing_pin_hash TEXT NOT NULL DEFAULT '',
+	profile_locked INTEGER NOT NULL DEFAULT 0,
 	is_active INTEGER NOT NULL DEFAULT 1,
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	FOREIGN KEY (department_id) REFERENCES departments(id)
@@ -155,6 +156,8 @@ func Migrate(conn *sql.DB) error {
 	if err := seedInitialData(conn); err != nil {
 		return err
 	}
+	// Safely add profile_locked column to existing databases (no-op if already exists)
+	_, _ = conn.Exec(`ALTER TABLE users ADD COLUMN profile_locked INTEGER NOT NULL DEFAULT 0`)
 	// Ensure all SOP approvers are synced as copy recipients and remove any stale notifications
 	// referencing SOPs the user is no longer authorized to access.
 	_, _ = conn.Exec(`

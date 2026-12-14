@@ -1,138 +1,223 @@
 {{define "content"}}
-<div class="grid-2">
-  <!-- LEFT: Recognized E-Signature Manager (Draw OR Upload) -->
+{{if .User.ProfileLocked}}
+<!-- LOCKED STATE: Read-Only Verified Profile & E-Signature -->
+<div class="alert alert-success" style="align-items:center;">
   <div>
-    <div class="card">
-      <div class="card-header">
-        <h3 class="card-title">My Official Recognized E-Signature</h3>
-        {{if .User.HasSignature}}
-        <span class="badge badge-success">&#10003; Active &amp; Recognized</span>
-        {{else}}
-        <span class="badge badge-danger">Not Yet Configured</span>
-        {{end}}
-      </div>
-      <div class="card-body">
-        <p style="margin:0 0 14px; font-size:13.5px; color:var(--text-secondary);">
-          This is your official E-Signature recognized by the System. It is automatically stamped onto the Official NKB SOP Form PDF whenever you submit or approve an SOP.
-        </p>
+    <strong>&#128274; Profile &amp; E-Signature Permanently Locked:</strong>
+    Your Employee Number, Full Name, Position, and official E-Signature have been saved and locked for SOP audit integrity. If any correction is required, please contact your System Administrator.
+  </div>
+</div>
 
-        <!-- Live NKB Signature Block Preview -->
-        <div style="margin-bottom:20px;">
-          <div style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:8px;">
-            Live Preview on NKB SOP Form:
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">My Official Recognized E-Signature</h3>
+      <span class="badge badge-success">&#128274; Verified &amp; Locked</span>
+    </div>
+    <div class="card-body">
+      <p style="margin:0 0 14px; font-size:13.5px; color:var(--text-secondary);">
+        This is your locked official E-Signature recognized by the System. It is automatically stamped onto Official NKB SOP Form PDFs whenever you submit or approve an SOP.
+      </p>
+      <div class="nkb-sig-preview-card">
+        <div class="nkb-sig-preview-head">{{if .User.IsApprover}}Approved By (Dept. Head){{else}}Prepared By{{end}}</div>
+        <div class="nkb-sig-preview-body">
+          <div class="nkb-sig-preview-img">
+            {{if .User.HasSignature}}
+            <img src="/signatures/{{.User.SignaturePath}}" alt="Locked E-Signature"/>
+            {{else}}
+            <span style="font-size:12.5px; color:#94a3b8; font-style:italic;">No E-Signature</span>
+            {{end}}
           </div>
-          <div class="nkb-sig-preview-card">
-            <div class="nkb-sig-preview-head">{{if .User.IsApprover}}Approved By (Dept. Head){{else}}Prepared By{{end}}</div>
-            <div class="nkb-sig-preview-body">
-              <div class="nkb-sig-preview-img">
-                {{if .User.HasSignature}}
-                <img src="/signatures/{{.User.SignaturePath}}" alt="Active E-Signature"/>
-                {{else}}
-                <span style="font-size:12.5px; color:#94a3b8; font-style:italic;">No E-Signature saved yet</span>
-                {{end}}
-              </div>
-              <div style="border-top:1px solid #475569; margin:0 16px 6px;"></div>
-              <div style="font-weight:700; font-size:14px;">{{.User.FullName}}</div>
-              <div style="font-size:12.5px; color:var(--text-secondary);">{{.User.Position}}</div>
-              <div style="font-size:11px; color:var(--success); margin-top:4px; font-weight:600;">Signed: {{.Data.NowDate}}</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Option 1: Draw E-Signature (Phone, Tablet & Desktop) -->
-        <div style="border-top:1px solid var(--border); padding-top:16px; margin-bottom:20px;">
-          <h4 style="margin:0 0 8px; font-size:15px;">Option 1: Draw E-Signature (Touch / Stylus / Mouse)</h4>
-          <form id="esign-draw-form" method="POST" action="/profile/signature/draw">
-            <input type="hidden" id="signature-data-input" name="signature_data" value=""/>
-            <div class="sig-canvas-box">
-              <canvas id="esign-canvas"></canvas>
-              <div class="sig-guide-line"></div>
-              <div class="sig-guide-label">Sign above this line</div>
-            </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:10px;">
-              <div style="display:flex; gap:6px; align-items:center;">
-                <select id="esign-color" class="form-control" style="min-height:34px; padding:4px 8px; width:auto; font-size:13px;">
-                  <option value="#0f172a">Black Ink</option>
-                  <option value="#1d4ed8">Blue Ink</option>
-                </select>
-                <button type="button" id="esign-undo" class="btn btn-outline btn-sm">Undo</button>
-                <button type="button" id="esign-clear" class="btn btn-outline btn-sm">Clear</button>
-              </div>
-              <button type="submit" class="btn btn-primary btn-sm">Save Drawn E-Sign</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- Option 2: Upload E-Signature Image -->
-        <div style="border-top:1px solid var(--border); padding-top:16px;">
-          <h4 style="margin:0 0 8px; font-size:15px;">Option 2: Upload E-Signature Image (PNG / JPG)</h4>
-          <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-secondary);">
-            You may upload a photo or scan of your signature on white paper &mdash; the System automatically removes the white background to produce a clean transparent PNG signature.
-          </p>
-          <form method="POST" action="/profile/signature/upload" enctype="multipart/form-data">
-            <div class="dropzone" style="padding:16px; margin-bottom:10px;">
-              <input type="file" name="signature_file" accept="image/png,image/jpeg" required/>
-              <div class="dropzone-title" style="font-size:14px;">Tap to upload PNG or JPG signature</div>
-              <div class="dropzone-file"><span class="dropzone-filename">No image selected</span></div>
-            </div>
-            <button type="submit" class="btn btn-navy btn-block">Upload &amp; Auto-Clean E-Signature</button>
-          </form>
+          <div style="border-top:1px solid #475569; margin:0 16px 6px;"></div>
+          <div style="font-weight:700; font-size:14px;">{{.User.FullName}}</div>
+          <div style="font-size:12.5px; color:var(--text-secondary);">{{.User.Position}}</div>
+          <div style="font-size:11px; color:var(--success); margin-top:4px; font-weight:600;">Signed: {{.Data.NowDate}}</div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- RIGHT: Account & Position Info -->
   <div>
     <div class="card">
       <div class="card-header">
-        <h3 class="card-title">Profile &amp; Position Information</h3>
+        <h3 class="card-title">Profile Information (Locked)</h3>
         <span class="badge badge-gold">{{.User.RoleLabel}}</span>
       </div>
       <div class="card-body">
-        <form method="POST" action="/profile/info">
-          <div class="form-group">
-            <label class="form-label">Employee No.</label>
-            <input class="form-control" value="{{.User.EmployeeNo}}" disabled/>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Company Email</label>
-            <input class="form-control" value="{{.User.Email}}" disabled/>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="full_name">Full Name (Printed on SOP Signatory Block) *</label>
-            <input class="form-control" id="full_name" name="full_name" value="{{.User.FullName}}" required/>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="position">Position / Job Title (Printed on SOP Signatory Block) *</label>
-            <input class="form-control" id="position" name="position" value="{{.User.Position}}" required/>
-          </div>
+        <div class="form-group">
+          <label class="form-label">Employee Number</label>
+          <input class="form-control" value="{{.User.EmployeeNo}}" disabled/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input class="form-control" value="{{.User.FullName}}" disabled/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Position / Job Title</label>
+          <input class="form-control" value="{{.User.Position}}" disabled/>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label">Company Email</label>
+          <input class="form-control" value="{{.User.Email}}" disabled/>
+        </div>
+      </div>
+    </div>
 
-          <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;"/>
-
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Account Security (Password &amp; Signing PIN)</h3>
+      </div>
+      <div class="card-body">
+        <form method="POST" action="/profile/security">
           <div class="form-group">
             <label class="form-label" for="signing_pin">
-              Optional Signing PIN (4–8 digits)
+              Optional Signing PIN (4&ndash;8 digits)
               {{if .User.HasSigningPIN}}<span class="badge badge-success" style="margin-left:6px;">PIN Active</span>{{end}}
             </label>
             <input class="form-control" type="password" id="signing_pin" name="signing_pin" placeholder="Leave blank to keep current setting"/>
-            <div class="form-hint">If set, you will be asked for this PIN whenever you click "Approve &amp; Sign" on an SOP.</div>
             {{if .User.HasSigningPIN}}
             <label style="display:inline-flex; align-items:center; gap:6px; margin-top:8px; font-size:13px; cursor:pointer;">
-              <input type="checkbox" name="clear_pin" value="1"/> Disable Signing PIN (use 1-tap approval)
+              <input type="checkbox" name="clear_pin" value="1"/> Disable Signing PIN
             </label>
             {{end}}
           </div>
-
           <div class="form-group">
             <label class="form-label" for="new_password">Change Password (Optional)</label>
-            <input class="form-control" type="password" id="new_password" name="new_password" placeholder="Min. 6 characters (leave blank to keep unchanged)"/>
+            <input class="form-control" type="password" id="new_password" name="new_password" placeholder="Min. 6 characters"/>
           </div>
-
-          <button type="submit" class="btn btn-primary btn-block">Save Profile Changes</button>
+          <button type="submit" class="btn btn-navy btn-block">Update Password / PIN</button>
         </form>
       </div>
     </div>
   </div>
 </div>
+
+{{else}}
+<!-- UNLOCKED STATE: One-Time Editable Profile + Employee Number + E-Signature Setup -->
+<div class="alert alert-warning" style="background: var(--gold-light); border: 1.5px solid var(--gold); color: var(--navy);">
+  <div>
+    <strong style="color: var(--gold-dark); font-size:15px;">&#9888; One-Time Profile &amp; E-Signature Setup (Locks After Saving)</strong>
+    <div style="margin-top:4px; font-size:13.5px; color:var(--text);">
+      Review and edit your <strong>Employee Number</strong>, <strong>Full Name</strong>, <strong>Position</strong>, and draw or upload your official <strong>E-Signature</strong> below.
+      Once you click <strong>Save &amp; Lock Profile + E-Signature</strong>, your profile and E-Signature will be permanently locked and can no longer be edited.
+    </div>
+  </div>
+</div>
+
+<form id="profile-lock-form" method="POST" action="/profile/save" enctype="multipart/form-data" data-has-sig="{{if .User.HasSignature}}true{{else}}false{{end}}">
+  <input type="hidden" id="signature-data-input" name="signature_data" value=""/>
+
+  <div class="grid-2">
+    <!-- LEFT: Editable Profile Information including Employee Number -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Step 1: Profile &amp; Employee Number</h3>
+        <span class="badge badge-gold">{{.User.RoleLabel}}</span>
+      </div>
+      <div class="card-body">
+        <div class="form-group">
+          <label class="form-label" for="employee_no">Employee Number *</label>
+          <input class="form-control" id="employee_no" name="employee_no" value="{{.User.EmployeeNo}}" placeholder="e.g., NKB-0123" required/>
+          <div class="form-hint">Please double-check your exact Employee Number before saving.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="full_name">Full Name (Printed on SOP Signatory Block) *</label>
+          <input class="form-control" id="full_name" name="full_name" value="{{.User.FullName}}" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="position">Position / Job Title (Printed on SOP Signatory Block) *</label>
+          <input class="form-control" id="position" name="position" value="{{.User.Position}}" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Company Email</label>
+          <input class="form-control" value="{{.User.Email}}" disabled/>
+        </div>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;"/>
+
+        <div class="form-group">
+          <label class="form-label" for="signing_pin">Optional Signing PIN (4&ndash;8 digits)</label>
+          <input class="form-control" type="password" id="signing_pin" name="signing_pin" placeholder="Leave blank for 1-tap signing"/>
+          <div class="form-hint">If set, you will enter this PIN whenever approving an SOP.</div>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="new_password">Change Password (Optional)</label>
+          <input class="form-control" type="password" id="new_password" name="new_password" placeholder="Min. 6 characters (leave blank to keep current)"/>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: E-Signature Setup (Draw OR Upload — Saved Together with Profile!) -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Step 2: Official E-Signature *</h3>
+        {{if .User.HasSignature}}
+        <span class="badge badge-success">&#10003; E-Sign Loaded</span>
+        {{else}}
+        <span class="badge badge-danger">Required</span>
+        {{end}}
+      </div>
+      <div class="card-body">
+        {{if .User.HasSignature}}
+        <div style="margin-bottom:16px;">
+          <div style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:6px;">
+            Current E-Signature Preview (Draw or Upload below to replace):
+          </div>
+          <div class="nkb-sig-preview-card">
+            <div class="nkb-sig-preview-head">{{if .User.IsApprover}}Approved By (Dept. Head){{else}}Prepared By{{end}}</div>
+            <div class="nkb-sig-preview-body">
+              <div class="nkb-sig-preview-img">
+                <img src="/signatures/{{.User.SignaturePath}}" alt="Current E-Signature"/>
+              </div>
+              <div style="border-top:1px solid #475569; margin:0 16px 6px;"></div>
+              <div style="font-weight:700; font-size:14px;">{{.User.FullName}}</div>
+              <div style="font-size:12.5px; color:var(--text-secondary);">{{.User.Position}}</div>
+            </div>
+          </div>
+        </div>
+        {{end}}
+
+        <h4 style="margin:0 0 8px; font-size:14.5px;">Option A: Draw E-Signature (Touch / Stylus / Mouse)</h4>
+        <div class="sig-canvas-box">
+          <canvas id="esign-canvas"></canvas>
+          <div class="sig-guide-line"></div>
+          <div class="sig-guide-label">Sign above this line</div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; margin-top:8px; margin-bottom:18px;">
+          <select id="esign-color" class="form-control" style="min-height:34px; padding:4px 8px; width:auto; font-size:13px;">
+            <option value="#0f172a">Black Ink</option>
+            <option value="#1d4ed8">Blue Ink</option>
+          </select>
+          <button type="button" id="esign-undo" class="btn btn-outline btn-sm">Undo</button>
+          <button type="button" id="esign-clear" class="btn btn-outline btn-sm">Clear</button>
+        </div>
+
+        <div style="border-top:1px solid var(--border); padding-top:14px;">
+          <h4 style="margin:0 0 6px; font-size:14.5px;">Option B: Or Upload E-Signature Image (PNG / JPG)</h4>
+          <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-secondary);">
+            White paper backgrounds are automatically removed to produce a clean transparent PNG signature.
+          </p>
+          <div class="dropzone" style="padding:14px;">
+            <input type="file" id="signature-file-input" name="signature_file" accept="image/png,image/jpeg"/>
+            <div class="dropzone-title" style="font-size:13.5px;">Tap to upload PNG or JPG signature</div>
+            <div class="dropzone-file"><span class="dropzone-filename">No image selected</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Save & Lock Action Bar -->
+  <div class="card" style="border-color: var(--gold-border); background: var(--gold-light);">
+    <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+      <div style="font-size:13.5px; color:var(--navy);">
+        <strong>Final Check:</strong> Saving will permanently lock your <strong>Employee Number</strong>, <strong>Full Name</strong>, <strong>Position</strong>, and <strong>E-Signature</strong>.
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg">
+        &#128274; Save &amp; Lock Profile + E-Signature
+      </button>
+    </div>
+  </div>
+</form>
+{{end}}
 {{end}}

@@ -63,6 +63,8 @@ func main() {
 
 	// Profile & E-Signature
 	mux.HandleFunc("GET /profile", authSvc.RequireAuth(app.HandleProfilePage))
+	mux.HandleFunc("POST /profile/save", authSvc.RequireAuth(app.HandleProfileSaveAndLock))
+	mux.HandleFunc("POST /profile/security", authSvc.RequireAuth(app.HandleProfileUpdateSecurity))
 	mux.HandleFunc("POST /profile/info", authSvc.RequireAuth(app.HandleProfileUpdateInfo))
 	mux.HandleFunc("POST /profile/signature/draw", authSvc.RequireAuth(app.HandleProfileSignatureDraw))
 	mux.HandleFunc("POST /profile/signature/upload", authSvc.RequireAuth(app.HandleProfileSignatureUpload))

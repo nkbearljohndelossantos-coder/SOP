@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,7 +22,117 @@ func (a *App) HandleProfilePage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (a *App) HandleProfileUpdateInfo(w http.ResponseWriter, r *http.Request) {
+// HandleProfileSaveAndLock atomically saves Employee No., Full Name, Position, and E-Signature
+// (drawn or uploaded) and permanently locks the profile from further self-editing.
+func (a *App) HandleProfileSaveAndLock(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	if u.ProfileLocked {
+		a.setFlashError(w, "Your profile and E-Signature are permanently locked. Please contact System Admin if a correction is needed.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	if err := r.ParseMultipartForm(10 << 20); err != nil {
+		a.setFlashError(w, "Upload too large (maximum 8 MB).")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
+	fullName := strings.TrimSpace(r.FormValue("full_name"))
+	position := strings.TrimSpace(r.FormValue("position"))
+	newPass := r.FormValue("new_password")
+	signingPIN := strings.TrimSpace(r.FormValue("signing_pin"))
+
+	if empNo == "" || fullName == "" || position == "" {
+		a.setFlashError(w, "Employee Number, Full Name, and Position are all required.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	// Ensure Employee Number is not already used by another account
+	var conflictCount int
+	if err := a.DB.QueryRow(`SELECT COUNT(*) FROM users WHERE UPPER(employee_no) = UPPER(?) AND id != ?`, empNo, u.ID).Scan(&conflictCount); err == nil && conflictCount > 0 {
+		a.setFlashError(w, fmt.Sprintf("Employee Number '%s' is already assigned to another user.", empNo))
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	// Resolve E-Signature: prefer uploaded file, then drawn canvas, else existing saved signature
+	sigPath := u.SignaturePath
+	sigMethod := "existing"
+
+	if file, hdr, err := r.FormFile("signature_file"); err == nil && hdr != nil && hdr.Size > 0 {
+		defer file.Close()
+		fn, err := signature.ProcessUploadedImage(file, a.Cfg.SignDir, u.ID)
+		if err != nil {
+			a.setFlashError(w, "Could not process uploaded E-Signature image: "+err.Error())
+			http.Redirect(w, r, "/profile", http.StatusSeeOther)
+			return
+		}
+		sigPath = fn
+		sigMethod = "uploaded image"
+	} else if dataURL := strings.TrimSpace(r.FormValue("signature_data")); dataURL != "" {
+		fn, err := signature.ProcessCanvasDataURL(dataURL, a.Cfg.SignDir, u.ID)
+		if err != nil {
+			a.setFlashError(w, "Could not save drawn E-Signature: "+err.Error())
+			http.Redirect(w, r, "/profile", http.StatusSeeOther)
+			return
+		}
+		sigPath = fn
+		sigMethod = "drawn canvas"
+	}
+
+	if sigPath == "" {
+		a.setFlashError(w, "Please draw or upload your official E-Signature before saving and locking your profile.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	if newPass != "" && len(newPass) < 6 {
+		a.setFlashError(w, "Password must be at least 6 characters.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+	if signingPIN != "" && (len(signingPIN) < 4 || len(signingPIN) > 8) {
+		a.setFlashError(w, "Signing PIN must be 4 to 8 digits/characters.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	_, err := a.DB.Exec(`
+		UPDATE users
+		SET employee_no = ?, full_name = ?, position = ?, signature_path = ?, profile_locked = 1
+		WHERE id = ?
+	`, empNo, fullName, position, sigPath, u.ID)
+	if err != nil {
+		a.setFlashError(w, "Failed to save profile: "+err.Error())
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	if newPass != "" {
+		if hash, err := auth.HashPassword(newPass); err == nil {
+			_, _ = a.DB.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, hash, u.ID)
+		}
+	}
+	if signingPIN != "" {
+		if pinHash, err := auth.HashPassword(signingPIN); err == nil {
+			_, _ = a.DB.Exec(`UPDATE users SET signing_pin_hash = ? WHERE id = ?`, pinHash, u.ID)
+		}
+	}
+
+	_, _ = a.DB.Exec(`
+		INSERT INTO audit_logs (user_id, user_name, action, details, ip_address)
+		VALUES (?, ?, 'PROFILE_LOCKED', ?, ?)
+	`, u.ID, fullName, fmt.Sprintf("Saved & locked profile (EmpNo: %s, Name: %s, Position: %s, E-Sign: %s)", empNo, fullName, position, sigMethod), auth.ClientIP(r))
+
+	a.setFlashSuccess(w, "Your Profile, Employee Number, and E-Signature have been saved and permanently locked!")
+	http.Redirect(w, r, "/profile", http.StatusSeeOther)
+}
+
+// HandleProfileUpdateSecurity allows updating Password and Signing PIN even after profile is locked.
+func (a *App) HandleProfileUpdateSecurity(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r)
 	if err := r.ParseForm(); err != nil {
 		a.setFlashError(w, "Invalid form submission.")
@@ -29,92 +140,91 @@ func (a *App) HandleProfileUpdateInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fullName := strings.TrimSpace(r.FormValue("full_name"))
-	position := strings.TrimSpace(r.FormValue("position"))
 	newPass := r.FormValue("new_password")
 	signingPIN := strings.TrimSpace(r.FormValue("signing_pin"))
 	clearPIN := r.FormValue("clear_pin") == "1"
 
-	if fullName == "" || position == "" {
-		a.setFlashError(w, "Full Name and Position are required.")
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
-		return
-	}
-
-	_, err := a.DB.Exec(`UPDATE users SET full_name = ?, position = ? WHERE id = ?`, fullName, position, u.ID)
-	if err != nil {
-		a.setFlashError(w, "Failed to update profile: "+err.Error())
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
-		return
-	}
-
+	updated := false
 	if newPass != "" {
 		if len(newPass) < 6 {
 			a.setFlashError(w, "Password must be at least 6 characters.")
 			http.Redirect(w, r, "/profile", http.StatusSeeOther)
 			return
 		}
-		hash, err := auth.HashPassword(newPass)
-		if err == nil {
+		if hash, err := auth.HashPassword(newPass); err == nil {
 			_, _ = a.DB.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, hash, u.ID)
+			updated = true
 		}
 	}
 
 	if clearPIN {
 		_, _ = a.DB.Exec(`UPDATE users SET signing_pin_hash = '' WHERE id = ?`, u.ID)
+		updated = true
 	} else if signingPIN != "" {
 		if len(signingPIN) < 4 || len(signingPIN) > 8 {
-			a.setFlashError(w, "Signing PIN must be 4 to 8 characters/digits.")
+			a.setFlashError(w, "Signing PIN must be 4 to 8 digits/characters.")
 			http.Redirect(w, r, "/profile", http.StatusSeeOther)
 			return
 		}
-		pinHash, err := auth.HashPassword(signingPIN)
-		if err == nil {
+		if pinHash, err := auth.HashPassword(signingPIN); err == nil {
 			_, _ = a.DB.Exec(`UPDATE users SET signing_pin_hash = ? WHERE id = ?`, pinHash, u.ID)
+			updated = true
 		}
 	}
 
-	a.setFlashSuccess(w, "Profile information updated successfully.")
+	if updated {
+		a.setFlashSuccess(w, "Account security settings updated.")
+	} else {
+		a.setFlashError(w, "No security changes were entered.")
+	}
 	http.Redirect(w, r, "/profile", http.StatusSeeOther)
+}
+
+func (a *App) HandleProfileUpdateInfo(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	if u.ProfileLocked {
+		a.setFlashError(w, "Your profile is locked and can no longer be edited. Contact System Admin if a correction is needed.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+	a.HandleProfileSaveAndLock(w, r)
 }
 
 func (a *App) HandleProfileSignatureDraw(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r)
+	if u.ProfileLocked {
+		a.setFlashError(w, "Your E-Signature is locked and can no longer be changed.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		a.setFlashError(w, "Invalid signature data.")
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
 		return
 	}
-
-	dataURL := r.FormValue("signature_data")
-	filename, err := signature.ProcessCanvasDataURL(dataURL, a.Cfg.SignDir, u.ID)
+	filename, err := signature.ProcessCanvasDataURL(r.FormValue("signature_data"), a.Cfg.SignDir, u.ID)
 	if err != nil {
 		a.setFlashError(w, "Could not save drawn E-Signature: "+err.Error())
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
 		return
 	}
-
-	if _, err := a.DB.Exec(`UPDATE users SET signature_path = ? WHERE id = ?`, filename, u.ID); err != nil {
-		a.setFlashError(w, "Database error saving E-Signature.")
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
-		return
-	}
-
-	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'ESIGN_UPDATED', 'Updated E-Signature via Draw Pad', ?)`,
-		u.ID, u.FullName, auth.ClientIP(r))
-
-	a.setFlashSuccess(w, "Your official E-Signature has been saved and is now recognized by the System!")
+	_, _ = a.DB.Exec(`UPDATE users SET signature_path = ? WHERE id = ?`, filename, u.ID)
+	a.setFlashSuccess(w, "E-Signature saved. Click 'Save & Lock Profile + E-Signature' to finalize your profile.")
 	http.Redirect(w, r, "/profile", http.StatusSeeOther)
 }
 
 func (a *App) HandleProfileSignatureUpload(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r)
+	if u.ProfileLocked {
+		a.setFlashError(w, "Your E-Signature is locked and can no longer be changed.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
 		a.setFlashError(w, "File too large (max 8 MB).")
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
 		return
 	}
-
 	file, _, err := r.FormFile("signature_file")
 	if err != nil {
 		a.setFlashError(w, "Please choose a PNG or JPG image of your signature.")
@@ -122,24 +232,14 @@ func (a *App) HandleProfileSignatureUpload(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer file.Close()
-
 	filename, err := signature.ProcessUploadedImage(file, a.Cfg.SignDir, u.ID)
 	if err != nil {
 		a.setFlashError(w, "Could not process uploaded signature: "+err.Error())
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
 		return
 	}
-
-	if _, err := a.DB.Exec(`UPDATE users SET signature_path = ? WHERE id = ?`, filename, u.ID); err != nil {
-		a.setFlashError(w, "Database error saving E-Signature.")
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
-		return
-	}
-
-	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'ESIGN_UPDATED', 'Updated E-Signature via Image Upload (auto-cleaned transparent PNG)', ?)`,
-		u.ID, u.FullName, auth.ClientIP(r))
-
-	a.setFlashSuccess(w, "Uploaded E-Signature cleaned (transparent background) and saved as your official signature!")
+	_, _ = a.DB.Exec(`UPDATE users SET signature_path = ? WHERE id = ?`, filename, u.ID)
+	a.setFlashSuccess(w, "E-Signature uploaded. Click 'Save & Lock Profile + E-Signature' to finalize your profile.")
 	http.Redirect(w, r, "/profile", http.StatusSeeOther)
 }
 

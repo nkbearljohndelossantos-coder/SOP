@@ -122,6 +122,7 @@ func (a *App) HandleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 
+	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
 	fullName := strings.TrimSpace(r.FormValue("full_name"))
 	position := strings.TrimSpace(r.FormValue("position"))
 	role := r.FormValue("role")
@@ -129,24 +130,28 @@ func (a *App) HandleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("is_approver") == "1" || role == models.RoleDeptHead {
 		isApprover = 1
 	}
+	profileLocked := 0
+	if r.FormValue("profile_locked") == "1" {
+		profileLocked = 1
+	}
 	isActive := 0
 	if r.FormValue("is_active") == "1" {
 		isActive = 1
 	}
 	resetPass := r.FormValue("reset_password")
 
-	if fullName == "" || position == "" {
-		a.setFlashError(w, "Name and Position are required.")
+	if empNo == "" || fullName == "" || position == "" {
+		a.setFlashError(w, "Employee Number, Name, and Position are required.")
 		http.Redirect(w, r, "/admin?tab=users", http.StatusSeeOther)
 		return
 	}
 
 	_, err = a.DB.Exec(`
-		UPDATE users SET full_name = ?, position = ?, role = ?, is_approver = ?, is_active = ?
+		UPDATE users SET employee_no = ?, full_name = ?, position = ?, role = ?, is_approver = ?, profile_locked = ?, is_active = ?
 		WHERE id = ?
-	`, fullName, position, role, isApprover, isActive, userID)
+	`, empNo, fullName, position, role, isApprover, profileLocked, isActive, userID)
 	if err != nil {
-		a.setFlashError(w, "Failed to update user.")
+		a.setFlashError(w, "Failed to update user (Employee Number may already be used by another account).")
 		http.Redirect(w, r, "/admin?tab=users", http.StatusSeeOther)
 		return
 	}

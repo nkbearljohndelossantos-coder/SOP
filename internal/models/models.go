@@ -44,6 +44,7 @@ type User struct {
 	IsApprover     bool      `json:"is_approver"`
 	SignaturePath  string    `json:"signature_path"`
 	SigningPINHash string    `json:"-"`
+	ProfileLocked  bool      `json:"profile_locked"`
 	IsActive       bool      `json:"is_active"`
 	CreatedAt      time.Time `json:"created_at"`
 }
