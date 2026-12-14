@@ -49,7 +49,8 @@
           <a href="/sops/{{.ID}}" class="sop-title-link">{{.Title}}</a>
           <div class="sop-meta">
             <span>Prepared by: <strong>{{.CreatorName}}</strong> ({{.CreatorPosition}})</span>
-            <span>Effective: {{.EffectiveDate}}</span>
+            {{if .IssueDate}}<span>Issue Date: {{.IssueDate}}</span>{{end}}
+            <span>Effective: {{if .EffectiveDate}}{{.EffectiveDate}}{{else}}Pending Final Approval{{end}}</span>
             <span>Sent to:
               {{range $i, $u := .TargetUsers}}{{if $i}}, {{end}}{{$u.FullName}}{{end}}
             </span>

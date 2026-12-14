@@ -177,6 +177,12 @@ func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
 	if sop.Status != models.SOPStatusPending {
 		t.Fatalf("expected PENDING_APPROVAL, got %s", sop.Status)
 	}
+	if sop.IssueDate == "" {
+		t.Fatalf("expected IssueDate to be automatically set on submission")
+	}
+	if sop.EffectiveDate != "" {
+		t.Fatalf("expected EffectiveDate to remain blank until Final Approval, got %q", sop.EffectiveDate)
+	}
 	if _, err := os.Stat(filepath.Join(cfg.PDFDir, sop.CurrentPDFPath)); err != nil {
 		t.Fatalf("expected generated PDF file on disk: %v", err)
 	}
@@ -232,7 +238,10 @@ func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
 		t.Fatalf("expected APPROVED after Final Approver signs, got %s", approvedSOP.Status)
 	}
 	if approvedSOP.IssueDate == "" {
-		t.Fatalf("expected IssueDate to be auto-stamped upon final approval")
+		t.Fatalf("expected IssueDate to remain set from submission")
+	}
+	if approvedSOP.EffectiveDate == "" {
+		t.Fatalf("expected EffectiveDate to be auto-stamped upon final approval")
 	}
 
 	// Verify Sender's Approved list contains it

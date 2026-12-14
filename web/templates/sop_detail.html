@@ -14,8 +14,8 @@
       <h2 style="margin:0 0 6px; font-size:20px;">{{$sop.Title}}</h2>
       <div class="sop-meta">
         <span><strong>Prepared By:</strong> {{$sop.CreatorName}} ({{$sop.CreatorPosition}})</span>
-        <span><strong>Effective Date:</strong> {{$sop.EffectiveDate}}</span>
         {{if $sop.IssueDate}}<span><strong>Issue Date:</strong> {{$sop.IssueDate}}</span>{{end}}
+        <span><strong>Effective Date:</strong> {{if $sop.EffectiveDate}}{{$sop.EffectiveDate}}{{else}}<em>Pending Final Approval</em>{{end}}</span>
         <span><strong>Supersedes:</strong> {{$sop.Supersedes}}</span>
       </div>
     </div>
@@ -154,13 +154,9 @@
               <input class="form-control" name="revision_no" value="{{$sop.RevisionNo}}"/>
             </div>
             <div class="form-group">
-              <label class="form-label">Effective Date</label>
-              <input class="form-control" name="effective_date" value="{{$sop.EffectiveDate}}"/>
+              <label class="form-label">Reason of Changes</label>
+              <input class="form-control" name="reason_of_changes" value="{{$sop.ReasonOfChanges}}"/>
             </div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Reason of Changes</label>
-            <input class="form-control" name="reason_of_changes" value="{{$sop.ReasonOfChanges}}"/>
           </div>
           <button type="submit" class="btn btn-primary btn-block">Re-Upload &amp; Re-Submit for Approval</button>
         </form>

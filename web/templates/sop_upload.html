@@ -74,8 +74,9 @@
           <input class="form-control" id="supersedes" name="supersedes" value="nil" placeholder="nil or previous Document No."/>
         </div>
         <div class="form-group">
-          <label class="form-label" for="effective_date">Effective Date *</label>
-          <input class="form-control" id="effective_date" name="effective_date" value="{{.Data.DefaultDate}}" placeholder="November 19, 2026" required/>
+          <label class="form-label">Issue Date &amp; Effective Date (Automatic)</label>
+          <input class="form-control" value="Issue: {{.Data.DefaultDate}} | Effective: Auto upon Final Approval" disabled/>
+          <div class="form-hint">Issue Date is set automatically on submission; Effective Date is stamped automatically once Final Approved.</div>
         </div>
         <div class="form-group full">
           <label class="form-label" for="reason_of_changes">Reason of Changes</label>

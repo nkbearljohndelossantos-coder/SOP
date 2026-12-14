@@ -38,9 +38,6 @@ func GenerateOfficialTemplate(logoPNG []byte, defs TemplateDefaults) ([]byte, er
 	if strings.TrimSpace(defs.Supersedes) == "" {
 		defs.Supersedes = "nil"
 	}
-	if strings.TrimSpace(defs.EffectiveDate) == "" {
-		defs.EffectiveDate = "November 19, 2026"
-	}
 
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)

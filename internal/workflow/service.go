@@ -123,13 +123,9 @@ func (s *Service) SubmitSOP(sender *models.User, in SubmitInput) (*models.SOP, e
 		supersedes = "nil"
 	}
 
-	effDate := strings.TrimSpace(in.EffectiveDate)
-	if effDate == "" {
-		effDate = parsed.EffectiveDate
-	}
-	if effDate == "" {
-		effDate = time.Now().Format("January 2, 2006")
-	}
+	now := time.Now()
+	issueDate := now.Format("January 2, 2006")
+	effDate := "" // Automatically stamped once Final Approver approves the SOP
 
 	reason := strings.TrimSpace(in.ReasonOfChanges)
 	if reason == "" {
@@ -152,7 +148,6 @@ func (s *Service) SubmitSOP(sender *models.User, in SubmitInput) (*models.SOP, e
 		return nil, fmt.Errorf("save uploaded docx: %w", err)
 	}
 
-	now := time.Now()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -165,8 +160,8 @@ func (s *Service) SubmitSOP(sender *models.User, in SubmitInput) (*models.SOP, e
 			source_file_name, source_file_path, owner_department_id, created_by,
 			creator_name_snapshot, creator_position_snapshot, creator_dept_snapshot, creator_sign_snapshot,
 			submitted_at, status, created_at, updated_at
-		) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, docNo, title, revNo, supersedes, effDate, reason,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, docNo, title, revNo, supersedes, issueDate, effDate, reason,
 		in.FileName, safeName, sender.DepartmentID, sender.ID,
 		sender.FullName, sender.Position, sender.DepartmentName, sender.SignaturePath,
 		now, models.SOPStatusPending, now, now)
@@ -271,16 +266,13 @@ func (s *Service) ResubmitSOP(sender *models.User, sopID int64, in SubmitInput) 
 	if supersedes == "" {
 		supersedes = sop.Supersedes
 	}
-	effDate := strings.TrimSpace(in.EffectiveDate)
-	if effDate == "" {
-		effDate = sop.EffectiveDate
-	}
 	reason := strings.TrimSpace(in.ReasonOfChanges)
 	if reason == "" {
 		reason = sop.ReasonOfChanges
 	}
 
 	now := time.Now()
+	issueDate := now.Format("January 2, 2006")
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -289,12 +281,12 @@ func (s *Service) ResubmitSOP(sender *models.User, sopID int64, in SubmitInput) 
 
 	_, err = tx.Exec(`
 		UPDATE sops SET
-			doc_no = ?, title = ?, revision_no = ?, supersedes = ?, effective_date = ?, reason_of_changes = ?,
+			doc_no = ?, title = ?, revision_no = ?, supersedes = ?, issue_date = ?, effective_date = '', reason_of_changes = ?,
 			source_file_name = ?, source_file_path = ?,
 			creator_name_snapshot = ?, creator_position_snapshot = ?, creator_dept_snapshot = ?, creator_sign_snapshot = ?,
 			submitted_at = ?, status = ?, return_remarks = '', returned_by_name = '', updated_at = ?
 		WHERE id = ?
-	`, docNo, title, revNo, supersedes, effDate, reason,
+	`, docNo, title, revNo, supersedes, issueDate, reason,
 		in.FileName, safeName,
 		sender.FullName, sender.Position, sender.DepartmentName, sender.SignaturePath,
 		now, models.SOPStatusPending, now, sopID)
@@ -420,16 +412,16 @@ func (s *Service) ApproveSOP(approver *models.User, sopID int64, remarks, pin, i
 	var nextApproverID int64
 
 	if fullyApproved {
-		issueDate := now.Format("January 2, 2006")
+		effectiveDate := now.Format("January 2, 2006")
 		// Mark any previous approved SOP with same DocNo as SUPERSEDED
 		_, _ = tx.Exec(`UPDATE sops SET status = ?, updated_at = ? WHERE doc_no = ? AND id != ? AND status = ?`,
 			models.SOPStatusSuperseded, now, sop.DocNo, sopID, models.SOPStatusApproved)
 
 		_, err = tx.Exec(`
 			UPDATE sops
-			SET status = ?, issue_date = ?, approved_at = ?, updated_at = ?
+			SET status = ?, effective_date = ?, approved_at = ?, updated_at = ?
 			WHERE id = ?
-		`, models.SOPStatusApproved, issueDate, now, now, sopID)
+		`, models.SOPStatusApproved, effectiveDate, now, now, sopID)
 		if err != nil {
 			return nil, err
 		}

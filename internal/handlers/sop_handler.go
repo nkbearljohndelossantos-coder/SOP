@@ -22,7 +22,7 @@ func (a *App) HandleDownloadOfficialTemplate(w http.ResponseWriter, r *http.Requ
 		DocNo:         "SOP-",
 		RevisionNo:    "00",
 		Supersedes:    "nil",
-		EffectiveDate: time.Now().Format("January 2, 2006"),
+		EffectiveDate: "",
 	})
 	if err != nil {
 		http.Error(w, "Failed to generate official NKB template", http.StatusInternalServerError)
