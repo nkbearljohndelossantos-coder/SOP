@@ -2,8 +2,47 @@ package models
 
 import (
 	"fmt"
+	"strings"
 	"time"
+	"unicode"
 )
+
+// FormatProperName formats a person's name into clean Title Case (first letter uppercase,
+// remaining letters lowercase per word, preserving hyphens, apostrophes, and initials).
+// Example: "JUAN A. DELA CRUZ-REYES" -> "Juan A. Dela Cruz-Reyes".
+func FormatProperName(raw string) string {
+	fields := strings.Fields(strings.TrimSpace(raw))
+	if len(fields) == 0 {
+		return ""
+	}
+	for i, w := range fields {
+		fields[i] = titleCaseWord(w)
+	}
+	return strings.Join(fields, " ")
+}
+
+func titleCaseWord(w string) string {
+	var b strings.Builder
+	b.Grow(len(w))
+	capNext := true
+	for _, r := range w {
+		if unicode.IsLetter(r) {
+			if capNext {
+				b.WriteRune(unicode.ToUpper(r))
+				capNext = false
+			} else {
+				b.WriteRune(unicode.ToLower(r))
+			}
+		} else {
+			b.WriteRune(r)
+			// Capitalize letter following hyphen, apostrophe, or period (e.g., "Dela-Cruz", "O'Brien", "J.R.")
+			if r == '-' || r == '\'' || r == '.' {
+				capNext = true
+			}
+		}
+	}
+	return b.String()
+}
 
 const (
 	RoleAdmin    = "admin"

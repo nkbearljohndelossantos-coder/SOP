@@ -155,6 +155,7 @@ func (s *Service) scanUser(row *sql.Row) (*models.User, error) {
 	if err != nil {
 		return nil, err
 	}
+	u.FullName = models.FormatProperName(u.FullName)
 	u.IsApprover = isApprover == 1
 	u.ProfileLocked = profileLocked == 1
 	u.IsActive = isActive == 1

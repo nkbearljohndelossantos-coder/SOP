@@ -263,6 +263,7 @@ func (a *App) ListApprovers() []models.User {
 		var isAp, isAct int
 		if err := rows.Scan(&u.ID, &u.EmployeeNo, &u.FullName, &u.Email, &u.Position,
 			&u.DepartmentID, &u.DepartmentName, &u.DepartmentCode, &u.Role, &isAp, &u.SignaturePath, &isAct); err == nil {
+			u.FullName = models.FormatProperName(u.FullName)
 			u.IsApprover = isAp == 1
 			u.IsActive = isAct == 1
 			out = append(out, u)
@@ -290,6 +291,7 @@ func (a *App) ListAllUsers() []models.User {
 		var isAp, profLocked, isAct int
 		if err := rows.Scan(&u.ID, &u.EmployeeNo, &u.FullName, &u.Email, &u.Position,
 			&u.DepartmentID, &u.DepartmentName, &u.DepartmentCode, &u.Role, &isAp, &u.SignaturePath, &profLocked, &isAct, &u.CreatedAt); err == nil {
+			u.FullName = models.FormatProperName(u.FullName)
 			u.IsApprover = isAp == 1
 			u.ProfileLocked = profLocked == 1
 			u.IsActive = isAct == 1

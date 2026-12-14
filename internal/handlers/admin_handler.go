@@ -68,7 +68,7 @@ func (a *App) HandleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 
 	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
-	fullName := strings.TrimSpace(r.FormValue("full_name"))
+	fullName := models.FormatProperName(r.FormValue("full_name"))
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	password := r.FormValue("password")
 	position := strings.TrimSpace(r.FormValue("position"))
@@ -126,7 +126,7 @@ func (a *App) HandleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 
 	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
-	fullName := strings.TrimSpace(r.FormValue("full_name"))
+	fullName := models.FormatProperName(r.FormValue("full_name"))
 	position := strings.TrimSpace(r.FormValue("position"))
 	role := r.FormValue("role")
 	isApprover := 0

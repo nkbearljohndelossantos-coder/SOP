@@ -906,6 +906,7 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 		return nil, err
 	}
 	sop.IsPrevious = isPrev == 1
+	sop.CreatorName = models.FormatProperName(sop.CreatorName)
 	if approvedAt.Valid {
 		t := approvedAt.Time
 		sop.ApprovedAt = &t
@@ -930,6 +931,7 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 				&ap.SignerName, &ap.SignerPosition, &ap.SignerDepartment,
 				&ap.SignaturePathSnapshot, &ap.Status, &ap.Remarks, &acted,
 			); err == nil {
+				ap.SignerName = models.FormatProperName(ap.SignerName)
 				if acted.Valid {
 					t := acted.Time
 					ap.ActedAt = &t

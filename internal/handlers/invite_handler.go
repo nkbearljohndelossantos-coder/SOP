@@ -142,7 +142,7 @@ func (a *App) HandleRegisterSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
-	fullName := strings.TrimSpace(r.FormValue("full_name"))
+	fullName := models.FormatProperName(r.FormValue("full_name"))
 	position := strings.TrimSpace(r.FormValue("position"))
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	password := r.FormValue("password")

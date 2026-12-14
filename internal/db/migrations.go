@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"nkb-sop-system/internal/models"
 )
 
 const schemaSQL = `
@@ -195,7 +197,38 @@ func Migrate(conn *sql.DB) error {
 		  AND NOT EXISTS (SELECT 1 FROM sop_approvals a WHERE a.sop_id = notifications.sop_id AND a.user_id = notifications.user_id)
 		  AND NOT EXISTS (SELECT 1 FROM sop_user_recipients r WHERE r.sop_id = notifications.sop_id AND r.user_id = notifications.user_id)
 	`)
+	normalizeExistingNames(conn)
 	return nil
+}
+
+func normalizeExistingNames(conn *sql.DB) {
+	type row struct {
+		id   int64
+		name string
+	}
+	fixTable := func(table, col string) {
+		rows, err := conn.Query(fmt.Sprintf(`SELECT id, %s FROM %s`, col, table))
+		if err != nil {
+			return
+		}
+		var list []row
+		for rows.Next() {
+			var r row
+			if err := rows.Scan(&r.id, &r.name); err == nil {
+				list = append(list, r)
+			}
+		}
+		_ = rows.Close()
+		for _, r := range list {
+			clean := models.FormatProperName(r.name)
+			if clean != "" && clean != r.name {
+				_, _ = conn.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, table, col), clean, r.id)
+			}
+		}
+	}
+	fixTable("users", "full_name")
+	fixTable("sops", "creator_name_snapshot")
+	fixTable("sop_approvals", "signer_name_snapshot")
 }
 
 func seedInitialData(conn *sql.DB) error {

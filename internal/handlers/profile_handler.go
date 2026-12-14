@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nkb-sop-system/internal/auth"
+	"nkb-sop-system/internal/models"
 	"nkb-sop-system/internal/signature"
 )
 
@@ -39,7 +40,7 @@ func (a *App) HandleProfileSaveAndLock(w http.ResponseWriter, r *http.Request) {
 	}
 
 	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
-	fullName := strings.TrimSpace(r.FormValue("full_name"))
+	fullName := models.FormatProperName(r.FormValue("full_name"))
 	position := strings.TrimSpace(r.FormValue("position"))
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	newPass := r.FormValue("new_password")
