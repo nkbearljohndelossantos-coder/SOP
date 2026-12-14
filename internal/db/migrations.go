@@ -203,10 +203,10 @@ func Migrate(conn *sql.DB) error {
 
 func normalizeExistingNames(conn *sql.DB) {
 	type row struct {
-		id   int64
-		name string
+		id  int64
+		val string
 	}
-	fixTable := func(table, col string) {
+	fixTable := func(table, col string, fn func(string) string) {
 		rows, err := conn.Query(fmt.Sprintf(`SELECT id, %s FROM %s`, col, table))
 		if err != nil {
 			return
@@ -214,21 +214,24 @@ func normalizeExistingNames(conn *sql.DB) {
 		var list []row
 		for rows.Next() {
 			var r row
-			if err := rows.Scan(&r.id, &r.name); err == nil {
+			if err := rows.Scan(&r.id, &r.val); err == nil {
 				list = append(list, r)
 			}
 		}
 		_ = rows.Close()
 		for _, r := range list {
-			clean := models.FormatProperName(r.name)
-			if clean != "" && clean != r.name {
+			clean := fn(r.val)
+			if clean != "" && clean != r.val {
 				_, _ = conn.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, table, col), clean, r.id)
 			}
 		}
 	}
-	fixTable("users", "full_name")
-	fixTable("sops", "creator_name_snapshot")
-	fixTable("sop_approvals", "signer_name_snapshot")
+	fixTable("users", "full_name", models.FormatProperName)
+	fixTable("users", "position", models.FormatProperPosition)
+	fixTable("sops", "creator_name_snapshot", models.FormatProperName)
+	fixTable("sops", "creator_position_snapshot", models.FormatProperPosition)
+	fixTable("sop_approvals", "signer_name_snapshot", models.FormatProperName)
+	fixTable("sop_approvals", "signer_position_snapshot", models.FormatProperPosition)
 }
 
 func seedInitialData(conn *sql.DB) error {

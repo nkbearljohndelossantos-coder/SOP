@@ -21,6 +21,46 @@ func FormatProperName(raw string) string {
 	return strings.Join(fields, " ")
 }
 
+var positionAcronyms = map[string]bool{
+	"QA": true, "QC": true, "IT": true, "HR": true, "VP": true, "AVP": true, "SVP": true, "EVP": true,
+	"CEO": true, "COO": true, "CFO": true, "CTO": true, "GM": true, "AGM": true, "OIC": true,
+	"GMP": true, "SOP": true, "ISO": true, "FDA": true, "R&D": true, "MIS": true, "ERP": true,
+	"EHS": true, "HSE": true, "OSH": true, "PCO": true, "CPA": true, "RPH": true, "RCH": true,
+	"I": true, "II": true, "III": true, "IV": true,
+}
+
+// FormatProperPosition formats job titles into clean Title Case while keeping standard
+// corporate/technical acronyms (QA, QC, IT, HR, VP, R&D, II, III, etc.) uppercase.
+// Example: "QA DEPARTMENT HEAD" -> "QA Department Head", "PRODUCTION MANAGER" -> "Production Manager".
+func FormatProperPosition(raw string) string {
+	fields := strings.Fields(strings.TrimSpace(raw))
+	if len(fields) == 0 {
+		return ""
+	}
+	for i, w := range fields {
+		// Handle slash-separated titles like "QA/QC MANAGER"
+		if strings.Contains(w, "/") {
+			parts := strings.Split(w, "/")
+			for j, p := range parts {
+				parts[j] = formatPositionToken(p)
+			}
+			fields[i] = strings.Join(parts, "/")
+			continue
+		}
+		fields[i] = formatPositionToken(w)
+	}
+	return strings.Join(fields, " ")
+}
+
+func formatPositionToken(w string) string {
+	trimmed := strings.Trim(w, "(),.")
+	upper := strings.ToUpper(trimmed)
+	if positionAcronyms[upper] {
+		return strings.ToUpper(w)
+	}
+	return titleCaseWord(w)
+}
+
 func titleCaseWord(w string) string {
 	var b strings.Builder
 	b.Grow(len(w))

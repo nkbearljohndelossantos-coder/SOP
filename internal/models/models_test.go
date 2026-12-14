@@ -21,3 +21,24 @@ func TestFormatProperName(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatProperPosition(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"PRODUCTION MANAGER", "Production Manager"},
+		{"QA DEPARTMENT HEAD", "QA Department Head"},
+		{"IT SYSTEMS ADMINISTRATOR", "IT Systems Administrator"},
+		{"qa/qc supervisor", "QA/QC Supervisor"},
+		{"SENIOR PURCHASING SPECIALIST II", "Senior Purchasing Specialist II"},
+		{"HR & ADMIN OFFICER", "HR & Admin Officer"},
+		{"R&D CHEMIST", "R&D Chemist"},
+	}
+	for _, tc := range cases {
+		got := FormatProperPosition(tc.in)
+		if got != tc.want {
+			t.Errorf("FormatProperPosition(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

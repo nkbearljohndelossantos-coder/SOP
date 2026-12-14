@@ -71,7 +71,7 @@ func (a *App) HandleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 	fullName := models.FormatProperName(r.FormValue("full_name"))
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	password := r.FormValue("password")
-	position := strings.TrimSpace(r.FormValue("position"))
+	position := models.FormatProperPosition(r.FormValue("position"))
 	deptID, _ := strconv.ParseInt(r.FormValue("department_id"), 10, 64)
 	if deptID <= 0 {
 		_ = a.DB.QueryRow(`SELECT id FROM departments ORDER BY id ASC LIMIT 1`).Scan(&deptID)
@@ -127,7 +127,7 @@ func (a *App) HandleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	fullName := models.FormatProperName(r.FormValue("full_name"))
-	position := strings.TrimSpace(r.FormValue("position"))
+	position := models.FormatProperPosition(r.FormValue("position"))
 	role := r.FormValue("role")
 	isApprover := 0
 	if r.FormValue("is_approver") == "1" || role == models.RoleDeptHead {

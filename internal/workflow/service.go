@@ -907,6 +907,7 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 	}
 	sop.IsPrevious = isPrev == 1
 	sop.CreatorName = models.FormatProperName(sop.CreatorName)
+	sop.CreatorPosition = models.FormatProperPosition(sop.CreatorPosition)
 	if approvedAt.Valid {
 		t := approvedAt.Time
 		sop.ApprovedAt = &t
@@ -932,6 +933,7 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 				&ap.SignaturePathSnapshot, &ap.Status, &ap.Remarks, &acted,
 			); err == nil {
 				ap.SignerName = models.FormatProperName(ap.SignerName)
+				ap.SignerPosition = models.FormatProperPosition(ap.SignerPosition)
 				if acted.Valid {
 					t := acted.Time
 					ap.ActedAt = &t
@@ -977,6 +979,8 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 		for urows.Next() {
 			var u models.User
 			if err := urows.Scan(&u.ID, &u.FullName, &u.Position, &u.DepartmentName); err == nil {
+				u.FullName = models.FormatProperName(u.FullName)
+				u.Position = models.FormatProperPosition(u.Position)
 				sop.TargetUsers = append(sop.TargetUsers, u)
 			}
 		}

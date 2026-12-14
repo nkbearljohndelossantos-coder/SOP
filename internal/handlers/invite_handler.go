@@ -24,7 +24,7 @@ func (a *App) HandleAdminCreateInvite(w http.ResponseWriter, r *http.Request) {
 	}
 
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
-	posHint := strings.TrimSpace(r.FormValue("position_hint"))
+	posHint := models.FormatProperPosition(r.FormValue("position_hint"))
 	role := r.FormValue("role")
 	if role != models.RoleAdmin && role != models.RoleDeptHead && role != models.RoleStaff {
 		role = models.RoleDeptHead
@@ -143,7 +143,7 @@ func (a *App) HandleRegisterSubmit(w http.ResponseWriter, r *http.Request) {
 
 	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
 	fullName := models.FormatProperName(r.FormValue("full_name"))
-	position := strings.TrimSpace(r.FormValue("position"))
+	position := models.FormatProperPosition(r.FormValue("position"))
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	password := r.FormValue("password")
 	confirmPass := r.FormValue("confirm_password")

@@ -473,7 +473,7 @@ func (r *Renderer) buildSignatoryBlockHTML(sigs []Signatory) string {
 			b.WriteString(`</div>`)
 			b.WriteString(`<div class="sig-line"></div>`)
 			b.WriteString(fmt.Sprintf(`<div class="sig-name">%s</div>`, html.EscapeString(models.FormatProperName(s.FullName))))
-			b.WriteString(fmt.Sprintf(`<div class="sig-position">%s</div>`, html.EscapeString(s.Position)))
+			b.WriteString(fmt.Sprintf(`<div class="sig-position">%s</div>`, html.EscapeString(models.FormatProperPosition(s.Position))))
 			if (s.Status == "SIGNED" || s.Status == "APPROVED") && s.SignedAt != "" {
 				b.WriteString(fmt.Sprintf(`<div class="sig-date">Signed: %s</div>`, html.EscapeString(s.SignedAt)))
 			} else if s.Status == "RETURNED" && s.SignedAt != "" {

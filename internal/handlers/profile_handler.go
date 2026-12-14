@@ -41,7 +41,7 @@ func (a *App) HandleProfileSaveAndLock(w http.ResponseWriter, r *http.Request) {
 
 	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
 	fullName := models.FormatProperName(r.FormValue("full_name"))
-	position := strings.TrimSpace(r.FormValue("position"))
+	position := models.FormatProperPosition(r.FormValue("position"))
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	newPass := r.FormValue("new_password")
 	signingPIN := strings.TrimSpace(r.FormValue("signing_pin"))
