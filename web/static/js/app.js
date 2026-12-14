@@ -124,7 +124,7 @@ function initSignaturePad() {
       }
 
       const ok = window.confirm(
-        'Once saved, your Employee Number, Full Name, Position, and E-Signature will be permanently locked and can no longer be edited. Continue?'
+        'Once saved, your Employee Number, Full Name, Position, Email, and E-Signature will be permanently locked and can no longer be edited. Continue?'
       );
       if (!ok) {
         e.preventDefault();

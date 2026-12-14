@@ -70,6 +70,7 @@ func TestProfileOneTimeSaveAndLock(t *testing.T) {
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	_ = mw.WriteField("employee_no", "NKB-9901")
+	_ = mw.WriteField("email", "carlo.mendoza@nkbmanufacturing.com")
 	_ = mw.WriteField("full_name", "Carlo M. Mendoza")
 	_ = mw.WriteField("position", "Senior Purchasing Specialist")
 	_ = mw.WriteField("signature_data", makeCanvasDataURL(t))
@@ -88,8 +89,8 @@ func TestProfileOneTimeSaveAndLock(t *testing.T) {
 	if !updated.ProfileLocked {
 		t.Fatalf("expected profile to be LOCKED after first save")
 	}
-	if updated.EmployeeNo != "NKB-9901" {
-		t.Fatalf("expected EmployeeNo NKB-9901, got %s", updated.EmployeeNo)
+	if updated.EmployeeNo != "NKB-9901" || updated.Email != "carlo.mendoza@nkbmanufacturing.com" {
+		t.Fatalf("expected EmployeeNo NKB-9901 and updated email, got emp=%s email=%s", updated.EmployeeNo, updated.Email)
 	}
 	if !updated.HasSignature() {
 		t.Fatalf("expected E-Signature to be saved together with profile")
@@ -100,6 +101,7 @@ func TestProfileOneTimeSaveAndLock(t *testing.T) {
 	var body2 bytes.Buffer
 	mw2 := multipart.NewWriter(&body2)
 	_ = mw2.WriteField("employee_no", "NKB-HACKED")
+	_ = mw2.WriteField("email", "hacked@nkb.local")
 	_ = mw2.WriteField("full_name", "Changed Name")
 	_ = mw2.WriteField("position", "Changed Pos")
 	_ = mw2.WriteField("signature_data", makeCanvasDataURL(t))
@@ -115,8 +117,8 @@ func TestProfileOneTimeSaveAndLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if afterSecond.EmployeeNo != "NKB-9901" || afterSecond.FullName != "Carlo M. Mendoza" || afterSecond.SignaturePath != origSig {
-		t.Fatalf("LOCK VIOLATION: locked profile or E-Sign was modified! got emp=%s name=%s sig=%s",
-			afterSecond.EmployeeNo, afterSecond.FullName, afterSecond.SignaturePath)
+	if afterSecond.EmployeeNo != "NKB-9901" || afterSecond.Email != "carlo.mendoza@nkbmanufacturing.com" || afterSecond.FullName != "Carlo M. Mendoza" || afterSecond.SignaturePath != origSig {
+		t.Fatalf("LOCK VIOLATION: locked profile or E-Sign was modified! got emp=%s email=%s name=%s sig=%s",
+			afterSecond.EmployeeNo, afterSecond.Email, afterSecond.FullName, afterSecond.SignaturePath)
 	}
 }

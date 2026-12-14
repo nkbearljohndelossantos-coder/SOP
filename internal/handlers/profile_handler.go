@@ -41,11 +41,12 @@ func (a *App) HandleProfileSaveAndLock(w http.ResponseWriter, r *http.Request) {
 	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
 	fullName := strings.TrimSpace(r.FormValue("full_name"))
 	position := strings.TrimSpace(r.FormValue("position"))
+	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	newPass := r.FormValue("new_password")
 	signingPIN := strings.TrimSpace(r.FormValue("signing_pin"))
 
-	if empNo == "" || fullName == "" || position == "" {
-		a.setFlashError(w, "Employee Number, Full Name, and Position are all required.")
+	if empNo == "" || fullName == "" || position == "" || email == "" || !strings.Contains(email, "@") {
+		a.setFlashError(w, "Employee Number, Full Name, Position, and a valid Email address are all required.")
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
 		return
 	}
@@ -54,6 +55,14 @@ func (a *App) HandleProfileSaveAndLock(w http.ResponseWriter, r *http.Request) {
 	var conflictCount int
 	if err := a.DB.QueryRow(`SELECT COUNT(*) FROM users WHERE UPPER(employee_no) = UPPER(?) AND id != ?`, empNo, u.ID).Scan(&conflictCount); err == nil && conflictCount > 0 {
 		a.setFlashError(w, fmt.Sprintf("Employee Number '%s' is already assigned to another user.", empNo))
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	// Ensure Email is not already used by another account
+	var emailConflict int
+	if err := a.DB.QueryRow(`SELECT COUNT(*) FROM users WHERE LOWER(email) = LOWER(?) AND id != ?`, email, u.ID).Scan(&emailConflict); err == nil && emailConflict > 0 {
+		a.setFlashError(w, fmt.Sprintf("Email '%s' is already registered to another user.", email))
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
 		return
 	}
@@ -102,9 +111,9 @@ func (a *App) HandleProfileSaveAndLock(w http.ResponseWriter, r *http.Request) {
 
 	_, err := a.DB.Exec(`
 		UPDATE users
-		SET employee_no = ?, full_name = ?, position = ?, signature_path = ?, profile_locked = 1
+		SET employee_no = ?, full_name = ?, position = ?, email = ?, signature_path = ?, profile_locked = 1
 		WHERE id = ?
-	`, empNo, fullName, position, sigPath, u.ID)
+	`, empNo, fullName, position, email, sigPath, u.ID)
 	if err != nil {
 		a.setFlashError(w, "Failed to save profile: "+err.Error())
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
@@ -125,9 +134,9 @@ func (a *App) HandleProfileSaveAndLock(w http.ResponseWriter, r *http.Request) {
 	_, _ = a.DB.Exec(`
 		INSERT INTO audit_logs (user_id, user_name, action, details, ip_address)
 		VALUES (?, ?, 'PROFILE_LOCKED', ?, ?)
-	`, u.ID, fullName, fmt.Sprintf("Saved & locked profile (EmpNo: %s, Name: %s, Position: %s, E-Sign: %s)", empNo, fullName, position, sigMethod), auth.ClientIP(r))
+	`, u.ID, fullName, fmt.Sprintf("Saved & locked profile (EmpNo: %s, Email: %s, Name: %s, Position: %s, E-Sign: %s)", empNo, email, fullName, position, sigMethod), auth.ClientIP(r))
 
-	a.setFlashSuccess(w, "Your Profile, Employee Number, and E-Signature have been saved and permanently locked!")
+	a.setFlashSuccess(w, "Your Profile, Employee Number, Email, and E-Signature have been saved and permanently locked!")
 	http.Redirect(w, r, "/profile", http.StatusSeeOther)
 }
 

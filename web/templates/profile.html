@@ -98,7 +98,7 @@
   <div>
     <strong style="color: var(--gold-dark); font-size:15px;">&#9888; One-Time Profile &amp; E-Signature Setup (Locks After Saving)</strong>
     <div style="margin-top:4px; font-size:13.5px; color:var(--text);">
-      Review and edit your <strong>Employee Number</strong>, <strong>Full Name</strong>, <strong>Position</strong>, and draw or upload your official <strong>E-Signature</strong> below.
+      Review and edit your <strong>Employee Number</strong>, <strong>Full Name</strong>, <strong>Position</strong>, <strong>Email</strong>, and draw or upload your official <strong>E-Signature</strong> below.
       Once you click <strong>Save &amp; Lock Profile + E-Signature</strong>, your profile and E-Signature will be permanently locked and can no longer be edited.
     </div>
   </div>
@@ -129,8 +129,9 @@
           <input class="form-control" id="position" name="position" value="{{.User.Position}}" required/>
         </div>
         <div class="form-group">
-          <label class="form-label">Company Email</label>
-          <input class="form-control" value="{{.User.Email}}" disabled/>
+          <label class="form-label" for="email">Company Email (Login Email) *</label>
+          <input class="form-control" type="email" id="email" name="email" value="{{.User.Email}}" placeholder="name@nkbmanufacturing.com" required/>
+          <div class="form-hint">This email will be used to sign in after you save and lock your profile.</div>
         </div>
 
         <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;"/>
@@ -211,7 +212,7 @@
   <div class="card" style="border-color: var(--gold-border); background: var(--gold-light);">
     <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
       <div style="font-size:13.5px; color:var(--navy);">
-        <strong>Final Check:</strong> Saving will permanently lock your <strong>Employee Number</strong>, <strong>Full Name</strong>, <strong>Position</strong>, and <strong>E-Signature</strong>.
+        <strong>Final Check:</strong> Saving will permanently lock your <strong>Employee Number</strong>, <strong>Full Name</strong>, <strong>Position</strong>, <strong>Email</strong>, and <strong>E-Signature</strong>.
       </div>
       <button type="submit" class="btn btn-primary btn-lg">
         &#128274; Save &amp; Lock Profile + E-Signature
