@@ -99,31 +99,28 @@ func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
 		t.Fatalf("expected unofficial docx to be REJECTED, but it passed")
 	}
 
-	// 2. Fetch seeded users:
-	// Sender: Purchasing Staff (staff.purchasing@nkb.local)
-	// Approver: QA Dept Head (qa.head@nkb.local)
-	// Target Dept Recipient: QC Staff (staff.qc@nkb.local) -> QC dept WILL be selected
-	// Unselected Dept User: Warehouse Staff (staff.warehouse@nkb.local) -> WH dept will NOT be selected
-	sender, err := authSvc.GetUserByEmail("staff.purchasing@nkb.local")
-	if err != nil {
-		t.Fatal(err)
+	// 2. Create isolated test users inside temp DB (production DB seeds Admin only!)
+	passHash, _ := auth.HashPassword("Test@2026")
+	createUser := func(empNo, name, email, pos, role string, isAp int) *models.User {
+		_, err := conn.Exec(`
+			INSERT INTO users (employee_no, full_name, email, password_hash, position, department_id, role, is_approver, is_active)
+			VALUES (?, ?, ?, ?, ?, 1, ?, ?, 1)
+		`, empNo, name, email, passHash, pos, role, isAp)
+		if err != nil {
+			t.Fatalf("create test user %s: %v", email, err)
+		}
+		u, err := authSvc.GetUserByEmail(email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
 	}
-	approver, err := authSvc.GetUserByEmail("qa.head@nkb.local")
-	if err != nil {
-		t.Fatal(err)
-	}
-	finalApprover, err := authSvc.GetUserByEmail("plant.manager@nkb.local")
-	if err != nil {
-		t.Fatal(err)
-	}
-	qcStaff, err := authSvc.GetUserByEmail("staff.qc@nkb.local")
-	if err != nil {
-		t.Fatal(err)
-	}
-	whStaff, err := authSvc.GetUserByEmail("staff.warehouse@nkb.local")
-	if err != nil {
-		t.Fatal(err)
-	}
+
+	sender := createUser("T-001", "Carlo Mendoza", "sender@test.local", "Purchasing Specialist", "staff", 0)
+	approver := createUser("T-002", "Maria Clara Santos", "qa.head@test.local", "QA Department Head", "dept_head", 1)
+	finalApprover := createUser("T-003", "Elena Bautista", "plant.mgr@test.local", "Plant Manager", "dept_head", 1)
+	qcStaff := createUser("T-004", "Angela Villanueva", "qc.staff@test.local", "QC Analyst", "staff", 0)
+	whStaff := createUser("T-005", "Mark Ramos", "wh.staff@test.local", "Warehouse Supervisor", "staff", 0)
 
 	// 3. Setup E-Signatures (auto-removing white background -> transparent PNG)
 	sigPNG := makeTestSignaturePNG(t)

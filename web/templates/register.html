@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <title>{{.Title}}</title>
+  <link rel="icon" type="image/png" href="/static/img/nkb-logo.png"/>
+  <link rel="stylesheet" href="/static/css/app.css"/>
+</head>
+<body>
+<div class="login-page" style="padding: 28px 16px;">
+  <div class="login-card" style="max-width: 820px;">
+    <div class="login-header">
+      <img src="/static/img/nkb-logo.png" alt="NKB Manufacturing Corp." style="max-width: 170px;"/>
+      <h1>User Registration &amp; E-Signature Setup</h1>
+      <p>Invitation-Only Portal &mdash; NKB Manufacturing Corp. SOP System</p>
+    </div>
+
+    <div class="login-body">
+      {{if .FlashError}}
+      <div class="alert alert-danger">{{.FlashError}}</div>
+      {{end}}
+
+      {{if .Data.Invalid}}
+      <div class="empty-state" style="padding:24px 12px;">
+        <span class="badge badge-danger" style="margin-bottom:10px;">Invalid or Expired Link</span>
+        <h3>Registration Link Unavailable</h3>
+        <p style="margin:6px 0 18px;">This registration invite link is invalid, expired, or has already been used. Please ask your System Administrator to send a new registration link.</p>
+        <a href="/login" class="btn btn-primary">Go to Sign In</a>
+      </div>
+      {{else}}
+      {{$inv := .Data.Invite}}
+      <div class="alert alert-warning" style="background: var(--gold-light); border: 1.5px solid var(--gold); color: var(--navy); margin-bottom: 18px;">
+        <div>
+          <strong style="color: var(--gold-dark);">&#9888; Important:</strong>
+          Complete your Employee Number, Full Name, Position, Email, Password, and Official E-Signature below.
+          Once submitted, your Profile and E-Signature will be <strong>permanently locked</strong> for SOP audit integrity.
+        </div>
+      </div>
+
+      <form id="profile-lock-form" method="POST" action="/register/{{$inv.Token}}" enctype="multipart/form-data" data-has-sig="false">
+        <input type="hidden" id="signature-data-input" name="signature_data" value=""/>
+
+        <div class="grid-2">
+          <div>
+            <h3 style="margin:0 0 12px; font-size:15.5px; color:var(--navy);">1. Account &amp; Profile Details</h3>
+            <div class="form-group">
+              <label class="form-label" for="employee_no">Employee Number *</label>
+              <input class="form-control" id="employee_no" name="employee_no" placeholder="e.g., NKB-0105" required autofocus/>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="full_name">Full Name (Printed on SOP Signatory Block) *</label>
+              <input class="form-control" id="full_name" name="full_name" placeholder="Juan Dela Cruz" required/>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="position">Position / Job Title *</label>
+              <input class="form-control" id="position" name="position" value="{{$inv.PositionHint}}" placeholder="e.g., QA Department Head" required/>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="email">Company Email (Login Email) *</label>
+              <input class="form-control" type="email" id="email" name="email" value="{{$inv.Email}}" placeholder="name@nkbmanufacturing.com" required/>
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="password">Password *</label>
+                <input class="form-control" type="password" id="password" name="password" placeholder="Min. 6 characters" minlength="6" required/>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="confirm_password">Confirm Password *</label>
+                <input class="form-control" type="password" id="confirm_password" name="confirm_password" placeholder="Repeat password" minlength="6" required/>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="signing_pin">Optional Signing PIN (4&ndash;8 digits)</label>
+              <input class="form-control" type="password" id="signing_pin" name="signing_pin" placeholder="Leave blank for 1-tap approval"/>
+            </div>
+          </div>
+
+          <div>
+            <h3 style="margin:0 0 12px; font-size:15.5px; color:var(--navy);">2. Official E-Signature *</h3>
+            <div style="font-size:13px; color:var(--text-secondary); margin-bottom:8px;">
+              <strong>Option A:</strong> Draw your signature below (Touch / Stylus / Mouse)
+            </div>
+            <div class="sig-canvas-box">
+              <canvas id="esign-canvas"></canvas>
+              <div class="sig-guide-line"></div>
+              <div class="sig-guide-label">Sign above this line</div>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center; margin-top:8px; margin-bottom:16px;">
+              <select id="esign-color" class="form-control" style="min-height:34px; padding:4px 8px; width:auto; font-size:13px;">
+                <option value="#0f172a">Black Ink</option>
+                <option value="#1d4ed8">Blue Ink</option>
+              </select>
+              <button type="button" id="esign-undo" class="btn btn-outline btn-sm">Undo</button>
+              <button type="button" id="esign-clear" class="btn btn-outline btn-sm">Clear</button>
+            </div>
+
+            <div style="border-top:1px solid var(--border); padding-top:14px;">
+              <div style="font-size:13px; color:var(--text-secondary); margin-bottom:8px;">
+                <strong>Option B:</strong> Or upload PNG / JPG signature (white background auto-removed)
+              </div>
+              <div class="dropzone" style="padding:14px;">
+                <input type="file" id="signature-file-input" name="signature_file" accept="image/png,image/jpeg"/>
+                <div class="dropzone-title" style="font-size:13.5px;">Tap to upload PNG or JPG signature</div>
+                <div class="dropzone-file"><span class="dropzone-filename">No image selected</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:18px; border-top:1px solid var(--border); padding-top:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <a href="/login" style="font-size:13.5px;">Already registered? Sign In</a>
+          <button type="submit" class="btn btn-primary btn-lg">
+            &#128274; Complete Registration &amp; Lock Profile
+          </button>
+        </div>
+      </form>
+      {{end}}
+    </div>
+  </div>
+</div>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

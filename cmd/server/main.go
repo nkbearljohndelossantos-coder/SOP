@@ -51,10 +51,12 @@ func main() {
 	// Static assets
 	mux.Handle("GET /static/", app.StaticHandler())
 
-	// Auth routes
+	// Auth & Invite-Only Registration routes
 	mux.HandleFunc("GET /login", app.HandleLoginPage)
 	mux.HandleFunc("POST /login", app.HandleLoginSubmit)
 	mux.HandleFunc("POST /logout", app.HandleLogout)
+	mux.HandleFunc("GET /register/{token}", app.HandleRegisterPage)
+	mux.HandleFunc("POST /register/{token}", app.HandleRegisterSubmit)
 
 	// Protected routes
 	mux.HandleFunc("GET /", authSvc.RequireAuth(app.HandleDashboard))
@@ -85,6 +87,8 @@ func main() {
 
 	// Admin routes
 	mux.HandleFunc("GET /admin", authSvc.RequireAdmin(app.HandleAdminPage))
+	mux.HandleFunc("POST /admin/invites", authSvc.RequireAdmin(app.HandleAdminCreateInvite))
+	mux.HandleFunc("POST /admin/invites/{id}/revoke", authSvc.RequireAdmin(app.HandleAdminRevokeInvite))
 	mux.HandleFunc("POST /admin/users", authSvc.RequireAdmin(app.HandleAdminCreateUser))
 	mux.HandleFunc("POST /admin/users/{id}/update", authSvc.RequireAdmin(app.HandleAdminUpdateUser))
 	mux.HandleFunc("POST /admin/departments", authSvc.RequireAdmin(app.HandleAdminCreateDepartment))

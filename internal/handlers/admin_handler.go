@@ -14,7 +14,7 @@ import (
 func (a *App) HandleAdminPage(w http.ResponseWriter, r *http.Request) {
 	tab := r.URL.Query().Get("tab")
 	if tab == "" {
-		tab = "users"
+		tab = "invites"
 	}
 
 	var logs []models.AuditLog
@@ -28,6 +28,8 @@ func (a *App) HandleAdminPage(w http.ResponseWriter, r *http.Request) {
 		Data: map[string]any{
 			"Tab":         tab,
 			"Users":       a.ListAllUsers(),
+			"Invites":     a.listInvites(),
+			"BaseURL":     BaseURL(r),
 			"Departments": a.ListDepartments(),
 			"AuditLogs":   logs,
 		},

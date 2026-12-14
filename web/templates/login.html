@@ -26,7 +26,7 @@
       <form method="POST" action="/login">
         <div class="form-group">
           <label class="form-label" for="email">Company Email</label>
-          <input class="form-control" type="email" id="email" name="email" placeholder="name@nkb.local" value="{{if .Data}}{{.Data.Email}}{{end}}" required autofocus/>
+          <input class="form-control" type="email" id="email" name="email" placeholder="name@nkbmanufacturing.com" value="{{if .Data}}{{.Data.Email}}{{end}}" required autofocus/>
         </div>
         <div class="form-group">
           <label class="form-label" for="password">Password</label>
@@ -35,19 +35,9 @@
         <button type="submit" class="btn btn-primary btn-lg btn-block">Sign In to SOP Portal</button>
       </form>
 
-      <details style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 14px; font-size: 12.5px; color: var(--text-secondary);">
-        <summary style="cursor:pointer; font-weight:600; color: var(--navy);">Default Seeded NKB Accounts (Password: NKB@2026)</summary>
-        <div style="margin-top: 10px; display:grid; gap:6px; background:var(--surface-alt); padding:10px; border-radius:8px; border:1px solid var(--border);">
-          <div><strong>Admin:</strong> <code>admin@nkb.local</code></div>
-          <div><strong>QA Dept Head (Approver):</strong> <code>qa.head@nkb.local</code></div>
-          <div><strong>Purchasing Dept Head (Approver):</strong> <code>purchasing.head@nkb.local</code></div>
-          <div><strong>Production Dept Head (Approver):</strong> <code>production.head@nkb.local</code></div>
-          <div><strong>Plant Manager (Approver):</strong> <code>plant.manager@nkb.local</code></div>
-          <div><strong>Purchasing Staff:</strong> <code>staff.purchasing@nkb.local</code></div>
-          <div><strong>QC Staff:</strong> <code>staff.qc@nkb.local</code></div>
-          <div><strong>Warehouse Staff:</strong> <code>staff.warehouse@nkb.local</code></div>
-        </div>
-      </details>
+      <div style="margin-top: 18px; border-top: 1px solid var(--border); padding-top: 12px; text-align: center; font-size: 12.5px; color: var(--text-muted);">
+        New user? Request a one-time <strong>Registration Invite Link</strong> from your System Administrator.
+      </div>
     </div>
   </div>
 </div>

@@ -172,3 +172,32 @@ type AuditLog struct {
 	IPAddress string    `json:"ip_address"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+type RegistrationInvite struct {
+	ID            int64      `json:"id"`
+	Token         string     `json:"token"`
+	Email         string     `json:"email"`
+	PositionHint  string     `json:"position_hint"`
+	Role          string     `json:"role"`
+	IsApprover    bool       `json:"is_approver"`
+	CreatedBy     int64      `json:"created_by"`
+	CreatedByName string     `json:"created_by_name"`
+	ExpiresAt     time.Time  `json:"expires_at"`
+	UsedAt        *time.Time `json:"used_at,omitempty"`
+	UsedByName    string     `json:"used_by_name,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+}
+
+func (inv *RegistrationInvite) StatusLabel() string {
+	if inv.UsedAt != nil {
+		return "Used"
+	}
+	if time.Now().After(inv.ExpiresAt) {
+		return "Expired"
+	}
+	return "Active"
+}
+
+func (inv *RegistrationInvite) IsValid() bool {
+	return inv.UsedAt == nil && time.Now().Before(inv.ExpiresAt)
+}

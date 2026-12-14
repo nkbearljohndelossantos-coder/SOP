@@ -143,6 +143,21 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS registration_invites (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	token TEXT NOT NULL UNIQUE,
+	email TEXT NOT NULL DEFAULT '',
+	position_hint TEXT NOT NULL DEFAULT '',
+	role TEXT NOT NULL DEFAULT 'dept_head',
+	is_approver INTEGER NOT NULL DEFAULT 1,
+	created_by INTEGER NOT NULL,
+	expires_at DATETIME NOT NULL,
+	used_at DATETIME,
+	used_by_user_id INTEGER,
+	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	FOREIGN KEY (created_by) REFERENCES users(id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_sops_status ON sops(status);
 CREATE INDEX IF NOT EXISTS idx_sops_created_by ON sops(created_by);
 CREATE INDEX IF NOT EXISTS idx_sop_approvals_user ON sop_approvals(user_id, status);
@@ -220,13 +235,6 @@ func seedInitialData(conn *sql.DB) error {
 		isApprover                              int
 	}{
 		{"NKB-0001", "System Administrator", "admin@nkb.local", "IT Systems Administrator", "IT", "admin", 1},
-		{"NKB-0002", "Maria Clara Santos", "qa.head@nkb.local", "QA Department Head", "QA", "dept_head", 1},
-		{"NKB-0003", "Juan Dela Cruz", "purchasing.head@nkb.local", "Purchasing Department Head", "PUR", "dept_head", 1},
-		{"NKB-0004", "Roberto Reyes", "production.head@nkb.local", "Production Department Head", "PRD", "dept_head", 1},
-		{"NKB-0005", "Elena Bautista", "plant.manager@nkb.local", "Plant Manager", "MGT", "dept_head", 1},
-		{"NKB-0006", "Carlo Mendoza", "staff.purchasing@nkb.local", "Purchasing Specialist", "PUR", "staff", 0},
-		{"NKB-0007", "Angela Villanueva", "staff.qc@nkb.local", "QC Analyst", "QC", "staff", 0},
-		{"NKB-0008", "Mark Anthony Ramos", "staff.warehouse@nkb.local", "Warehouse Supervisor", "WH", "staff", 0},
 	}
 
 	now := time.Now()

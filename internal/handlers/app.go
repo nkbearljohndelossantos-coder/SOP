@@ -84,6 +84,7 @@ func NewApp(db *sql.DB, cfg *config.Config, authSvc *auth.Service, wfSvc *workfl
 
 	pages := []string{
 		"login.html",
+		"register.html",
 		"dashboard.html",
 		"sops.html",
 		"sop_upload.html",
@@ -97,7 +98,7 @@ func NewApp(db *sql.DB, cfg *config.Config, authSvc *auth.Service, wfSvc *workfl
 	for _, p := range pages {
 		var t *template.Template
 		var err error
-		if p == "login.html" {
+		if p == "login.html" || p == "register.html" {
 			t, err = template.New(p).Funcs(funcMap).ParseFS(web.Assets, "templates/"+p)
 		} else {
 			t, err = template.New("base.html").Funcs(funcMap).ParseFS(web.Assets, "templates/base.html", "templates/"+p)
@@ -159,8 +160,8 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, pd Pag
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	execName := "base.html"
-	if page == "login.html" {
-		execName = "login.html"
+	if page == "login.html" || page == "register.html" {
+		execName = page
 	}
 	if err := t.ExecuteTemplate(w, execName, pd); err != nil {
 		log.Printf("render %s error: %v", page, err)

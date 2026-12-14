@@ -313,6 +313,33 @@ function initPDFViewer() {
 }
 
 // =========================================================================
+// Copy Registration Invite Link Helper
+// =========================================================================
+function copyInviteLink(btn, url) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => {
+      const old = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = old; }, 1800);
+    }).catch(() => fallbackCopy(btn, url));
+  } else {
+    fallbackCopy(btn, url);
+  }
+}
+
+function fallbackCopy(btn, text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  ta.remove();
+  const old = btn.textContent;
+  btn.textContent = 'Copied!';
+  setTimeout(() => { btn.textContent = old; }, 1800);
+}
+
+// =========================================================================
 // Direct Vector PDF Printing (Approved SOPs Only — Desktop, Tablet & Mobile)
 // =========================================================================
 function printSOPPDF(pdfURL) {
