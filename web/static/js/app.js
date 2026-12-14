@@ -240,6 +240,26 @@ function initChecklists() {
       syncApproverOrder();
     });
   }
+
+  // Select All / Clear All Previous SOP Recipients
+  const selPrevBtn = document.getElementById('select-all-prev-users');
+  const clrPrevBtn = document.getElementById('clear-all-prev-users');
+  if (selPrevBtn) {
+    selPrevBtn.addEventListener('click', () => {
+      document.querySelectorAll('.prev-user-check').forEach(cb => {
+        cb.checked = true;
+        cb.dispatchEvent(new Event('change'));
+      });
+    });
+  }
+  if (clrPrevBtn) {
+    clrPrevBtn.addEventListener('click', () => {
+      document.querySelectorAll('.prev-user-check').forEach(cb => {
+        cb.checked = false;
+        cb.dispatchEvent(new Event('change'));
+      });
+    });
+  }
 }
 
 // =========================================================================

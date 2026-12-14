@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS sops (
 	creator_sign_snapshot TEXT NOT NULL DEFAULT '',
 	submitted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	status TEXT NOT NULL DEFAULT 'PENDING_APPROVAL',
+	is_previous INTEGER NOT NULL DEFAULT 0,
 	return_remarks TEXT NOT NULL DEFAULT '',
 	returned_by_name TEXT NOT NULL DEFAULT '',
 	approved_at DATETIME,
@@ -177,6 +178,7 @@ func Migrate(conn *sql.DB) error {
 	_, _ = conn.Exec(`ALTER TABLE users ADD COLUMN profile_locked INTEGER NOT NULL DEFAULT 0`)
 	_, _ = conn.Exec(`ALTER TABLE registration_invites ADD COLUMN max_uses INTEGER NOT NULL DEFAULT 0`)
 	_, _ = conn.Exec(`ALTER TABLE registration_invites ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0`)
+	_, _ = conn.Exec(`ALTER TABLE sops ADD COLUMN is_previous INTEGER NOT NULL DEFAULT 0`)
 	// Ensure all SOP approvers are synced as copy recipients and remove any stale notifications
 	// referencing SOPs the user is no longer authorized to access.
 	_, _ = conn.Exec(`

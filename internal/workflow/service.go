@@ -1,7 +1,9 @@
 package workflow
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -699,15 +701,197 @@ func (s *Service) ActiveApprovalStep(sop *models.SOP) *models.SOPApproval {
 	return nil
 }
 
+type SubmitPreviousInput struct {
+	DocNo           string
+	Title           string
+	RevisionNo      string
+	Supersedes      string
+	IssueDate       string
+	EffectiveDate   string
+	ReasonOfChanges string
+	FileName        string
+	FileBytes       []byte
+	TargetUserIDs   []int64
+	IPAddress       string
+}
+
+// SubmitPreviousSOP uploads an already-approved legacy/previous SOP (.pdf or .docx)
+// directly as APPROVED (no approval chain needed) and distributes copies exclusively
+// to the selected target recipient users.
+func (s *Service) SubmitPreviousSOP(sender *models.User, in SubmitPreviousInput) (*models.SOP, error) {
+	in.TargetUserIDs = dedupeInt64(in.TargetUserIDs)
+	if len(in.TargetUserIDs) == 0 {
+		return nil, ErrNoTargets
+	}
+
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return nil, errors.New("please enter the SOP Title")
+	}
+	docNo := strings.TrimSpace(in.DocNo)
+	if docNo == "" {
+		docNo = fmt.Sprintf("SOP-PREV-%03d", time.Now().Unix()%1000)
+	}
+	revNo := strings.TrimSpace(in.RevisionNo)
+	if revNo == "" {
+		revNo = "00"
+	}
+	supersedes := strings.TrimSpace(in.Supersedes)
+	if supersedes == "" {
+		supersedes = "nil"
+	}
+	now := time.Now()
+	issueDate := strings.TrimSpace(in.IssueDate)
+	if issueDate == "" {
+		issueDate = now.Format("January 2, 2006")
+	}
+	effDate := strings.TrimSpace(in.EffectiveDate)
+	if effDate == "" {
+		effDate = issueDate
+	}
+	reason := strings.TrimSpace(in.ReasonOfChanges)
+	if reason == "" {
+		reason = "Previous Approved SOP (Direct Distribution)"
+	}
+
+	ext := strings.ToLower(filepath.Ext(in.FileName))
+	if ext != ".pdf" && ext != ".docx" {
+		return nil, errors.New("please upload a PDF (.pdf) or Microsoft Word (.docx) file for a Previous SOP")
+	}
+
+	var pdfBytes []byte
+	var shaHex string
+	var safeSrcName string
+
+	if ext == ".pdf" {
+		if len(in.FileBytes) < 4 || string(in.FileBytes[:4]) != "%PDF" {
+			return nil, errors.New("the uploaded file is not a valid PDF document")
+		}
+		pdfBytes = in.FileBytes
+		sum := sha256.Sum256(pdfBytes)
+		shaHex = hex.EncodeToString(sum[:])
+		safeSrcName = fmt.Sprintf("prev_%d_%d.pdf", sender.ID, time.Now().UnixNano())
+		if err := os.WriteFile(filepath.Join(s.uploadDir, safeSrcName), in.FileBytes, 0o644); err != nil {
+			return nil, fmt.Errorf("save uploaded pdf: %w", err)
+		}
+	} else {
+		parsed, err := docx.ParseToHTML(in.FileBytes)
+		if err != nil {
+			return nil, err
+		}
+		safeSrcName = fmt.Sprintf("prev_%d_%d.docx", sender.ID, time.Now().UnixNano())
+		if err := os.WriteFile(filepath.Join(s.uploadDir, safeSrcName), in.FileBytes, 0o644); err != nil {
+			return nil, fmt.Errorf("save uploaded docx: %w", err)
+		}
+		var err2 error
+		pdfBytes, shaHex, err2 = s.renderer.RenderPDF(pdfengine.RenderInput{
+			DocNo:         docNo,
+			Title:         title,
+			RevisionNo:    revNo,
+			Supersedes:    supersedes,
+			IssueDate:     issueDate,
+			EffectiveDate: effDate,
+			Status:        models.SOPStatusApproved,
+			BodyHTML:      parsed.BodyHTML,
+			Signatories:   nil,
+		})
+		if err2 != nil {
+			return nil, fmt.Errorf("convert previous docx to PDF: %w", err2)
+		}
+	}
+
+	pdfName := fmt.Sprintf("sop_prev_%d_%d.pdf", sender.ID, time.Now().UnixNano())
+	if err := os.WriteFile(filepath.Join(s.pdfDir, pdfName), pdfBytes, 0o644); err != nil {
+		return nil, fmt.Errorf("save pdf file: %w", err)
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	res, err := tx.Exec(`
+		INSERT INTO sops (
+			doc_no, title, revision_no, supersedes, issue_date, effective_date, reason_of_changes,
+			source_file_name, source_file_path, current_pdf_path, pdf_sha256,
+			owner_department_id, created_by,
+			creator_name_snapshot, creator_position_snapshot, creator_dept_snapshot, creator_sign_snapshot,
+			submitted_at, status, is_previous, approved_at, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+	`, docNo, title, revNo, supersedes, issueDate, effDate, reason,
+		in.FileName, safeSrcName, pdfName, shaHex,
+		sender.DepartmentID, sender.ID,
+		sender.FullName, sender.Position, sender.DepartmentName, sender.SignaturePath,
+		now, models.SOPStatusApproved, now, now, now)
+	if err != nil {
+		return nil, fmt.Errorf("insert previous sop: %w", err)
+	}
+	sopID, err := res.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, uid := range in.TargetUserIDs {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO sop_user_recipients (sop_id, user_id, distributed_at) VALUES (?, ?, ?)`, sopID, uid, now); err != nil {
+			return nil, fmt.Errorf("insert recipient: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	s.notifyDistributedRecipients(sopID, docNo, title, sender.ID)
+	s.logAudit(&sender.ID, sender.FullName, &sopID, docNo, "PREVIOUS_SOP_UPLOADED",
+		fmt.Sprintf("Uploaded Previous Approved SOP %s (%s) directly to %d recipient user(s)", docNo, title, len(in.TargetUserIDs)), in.IPAddress)
+
+	return s.GetSOPByID(sopID)
+}
+
+// AddRecipientsToPreviousSOP allows the uploader or Admin to send an already-uploaded Previous SOP
+// to additional users later.
+func (s *Service) AddRecipientsToPreviousSOP(actor *models.User, sopID int64, userIDs []int64, ip string) error {
+	sop, err := s.GetSOPByID(sopID)
+	if err != nil {
+		return err
+	}
+	if !sop.IsPrevious {
+		return errors.New("recipients can only be added directly on Previous SOP files")
+	}
+	if sop.CreatedBy != actor.ID && !actor.IsAdmin() {
+		return ErrNotAllowed
+	}
+	userIDs = dedupeInt64(userIDs)
+	if len(userIDs) == 0 {
+		return ErrNoTargets
+	}
+
+	now := time.Now()
+	for _, uid := range userIDs {
+		res, err := s.db.Exec(`INSERT OR IGNORE INTO sop_user_recipients (sop_id, user_id, distributed_at) VALUES (?, ?, ?)`, sopID, uid, now)
+		if err == nil {
+			if aff, _ := res.RowsAffected(); aff > 0 && uid != actor.ID {
+				s.createNotification(uid, &sopID, "Previous Approved SOP Copy Received",
+					fmt.Sprintf("Previous SOP %s — %s has been shared with you by %s.", sop.DocNo, sop.Title, actor.FullName), "info")
+			}
+		}
+	}
+	s.logAudit(&actor.ID, actor.FullName, &sopID, sop.DocNo, "PREVIOUS_SOP_SHARED",
+		fmt.Sprintf("Shared Previous SOP %s to %d user(s)", sop.DocNo, len(userIDs)), ip)
+	return nil
+}
+
 func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 	var sop models.SOP
 	var approvedAt sql.NullTime
+	var isPrev int
 	err := s.db.QueryRow(`
 		SELECT s.id, s.doc_no, s.title, s.revision_no, s.supersedes, s.issue_date, s.effective_date,
 		       s.reason_of_changes, s.source_file_name, s.source_file_path, s.current_pdf_path, s.pdf_sha256,
 		       s.owner_department_id, d.name, s.created_by,
 		       s.creator_name_snapshot, s.creator_position_snapshot, s.creator_dept_snapshot, s.creator_sign_snapshot,
-		       s.submitted_at, s.status, s.return_remarks, s.returned_by_name, s.approved_at, s.created_at, s.updated_at
+		       s.submitted_at, s.status, s.is_previous, s.return_remarks, s.returned_by_name, s.approved_at, s.created_at, s.updated_at
 		FROM sops s
 		JOIN departments d ON d.id = s.owner_department_id
 		WHERE s.id = ?
@@ -716,11 +900,12 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 		&sop.ReasonOfChanges, &sop.SourceFileName, &sop.SourceFilePath, &sop.CurrentPDFPath, &sop.PDFSHA256,
 		&sop.OwnerDepartmentID, &sop.OwnerDepartmentName, &sop.CreatedBy,
 		&sop.CreatorName, &sop.CreatorPosition, &sop.CreatorDeptName, &sop.CreatorSignPath,
-		&sop.SubmittedAt, &sop.Status, &sop.ReturnRemarks, &sop.ReturnedByName, &approvedAt, &sop.CreatedAt, &sop.UpdatedAt,
+		&sop.SubmittedAt, &sop.Status, &isPrev, &sop.ReturnRemarks, &sop.ReturnedByName, &approvedAt, &sop.CreatedAt, &sop.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
+	sop.IsPrevious = isPrev == 1
 	if approvedAt.Valid {
 		t := approvedAt.Time
 		sop.ApprovedAt = &t

@@ -43,7 +43,11 @@
             <span class="sop-docno">{{.DocNo}}</span>
             <span class="badge {{statusClass .Status}}">{{.StatusLabel}}</span>
             <span class="badge badge-muted">Rev {{.RevisionNo}}</span>
+            {{if .IsPrevious}}
+            <span class="badge badge-gold">Previous SOP</span>
+            {{else}}
             <span class="badge badge-info">{{.SignedCount}}/{{.TotalApprovers}} Approved</span>
+            {{end}}
             {{if .IsAcknowledged}}<span class="badge badge-success">&#10003; Acknowledged</span>{{end}}
           </div>
           <a href="/sops/{{.ID}}" class="sop-title-link">{{.Title}}</a>

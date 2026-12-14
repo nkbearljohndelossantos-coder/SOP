@@ -1,0 +1,110 @@
+{{define "content"}}
+<div class="tabs">
+  <a href="/sops/upload" class="tab-item">Submit New SOP (For Approval)</a>
+  <a href="/sops/upload-previous" class="tab-item active">Upload Previous SOP (Already Approved &mdash; No Approval Needed)</a>
+</div>
+
+<div class="alert alert-info" style="background: var(--gold-light); border: 1.5px solid var(--gold); color: var(--navy);">
+  <div>
+    <strong style="color: var(--gold-dark); font-size:15px;">Previous / Existing Approved SOP Direct Upload</strong>
+    <div style="margin-top:4px; font-size:13.5px; color:var(--text);">
+      Use this page to upload <strong>already-approved previous SOP files</strong> (<code>.pdf</code> or <code>.docx</code>).
+      No approval workflow is required &mdash; the SOP is immediately published as <strong>Approved</strong> (viewable &amp; printable) and sent <strong>exclusively to the Users you check below</strong>.
+    </div>
+  </div>
+</div>
+
+<form method="POST" action="/sops/upload-previous" enctype="multipart/form-data">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Step 1: Upload Previous SOP File (.pdf or .docx) &amp; Details</h3>
+    </div>
+    <div class="card-body">
+      <div class="form-group">
+        <label class="form-label">Previous Approved SOP File (.pdf or .docx) *</label>
+        <div class="dropzone">
+          <input type="file" name="sop_file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required/>
+          <div class="dropzone-title">Tap or Drag &amp; Drop your Previous SOP (.pdf or .docx) here</div>
+          <div class="dropzone-sub">PDF files are stored as-is for viewing &amp; printing; Word (.docx) files are automatically converted to PDF</div>
+          <div class="dropzone-file">
+            <span>Selected file:</span>
+            <span class="dropzone-filename">No file selected yet</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="doc_no">Document No. *</label>
+          <input class="form-control" id="doc_no" name="doc_no" value="SOP-" placeholder="e.g., SOP-QA-001" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="revision_no">Revision No. *</label>
+          <input class="form-control" id="revision_no" name="revision_no" value="00" placeholder="00" required/>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="title">SOP Title *</label>
+          <input class="form-control" id="title" name="title" placeholder="e.g., SUPPLIER QUALIFICATION AND EVALUATION PROCEDURE" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="issue_date">Original Issue Date</label>
+          <input class="form-control" id="issue_date" name="issue_date" value="{{.Data.DefaultDate}}" placeholder="e.g., November 19, 2025"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="effective_date">Original Effective Date</label>
+          <input class="form-control" id="effective_date" name="effective_date" value="{{.Data.DefaultDate}}" placeholder="e.g., November 19, 2025"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="supersedes">Supersedes</label>
+          <input class="form-control" id="supersedes" name="supersedes" value="nil" placeholder="nil"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="reason_of_changes">Notes / Reference</label>
+          <input class="form-control" id="reason_of_changes" name="reason_of_changes" value="Previous Approved SOP (Direct Distribution)"/>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="border-color: var(--gold-border);">
+    <div class="card-header" style="background: var(--gold-light);">
+      <div>
+        <h3 class="card-title" style="color: var(--gold-dark);">Step 2: Select Users to Send a Copy To *</h3>
+        <div class="form-hint" style="margin:2px 0 0;">
+          <strong>Strict Copy Isolation:</strong> Only the checked Users below will receive a copy of this Previous SOP in their library. Unchecked users will have <strong>no copy</strong>.
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="select-all-prev-users" class="btn btn-outline btn-sm">Check All</button>
+        <button type="button" id="clear-all-prev-users" class="btn btn-outline btn-sm">Clear</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="checklist-grid">
+        {{range .Data.AllUsers}}
+        {{if .IsActive}}
+        <label class="check-card">
+          <input type="checkbox" class="user-check prev-user-check" name="target_user_ids" value="{{.ID}}"/>
+          <div>
+            <div class="check-card-title">{{.FullName}}</div>
+            <div class="check-card-sub">{{.Position}}</div>
+          </div>
+        </label>
+        {{end}}
+        {{end}}
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+      <div style="font-size:13.5px; color:var(--text-secondary);">
+        Uploading as <strong>{{.User.FullName}}</strong> ({{.User.Position}}). This file will be published directly as <strong>Approved</strong> without requiring signatures.
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg">
+        Upload &amp; Send Previous SOP Copy
+      </button>
+    </div>
+  </div>
+</form>
+{{end}}

@@ -8,8 +8,12 @@
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
         <span class="sop-docno">{{$sop.DocNo}}</span>
         <span class="badge {{statusClass $sop.Status}}">{{$sop.StatusLabel}}</span>
-        <span class="badge badge-muted">Revision {{$sop.RevisionNo}}</span>
+        {{if $sop.IsPrevious}}
+        <span class="badge badge-gold">Previous SOP (Direct Copy)</span>
+        {{else}}
         <span class="badge badge-info">{{$sop.SignedCount}} / {{$sop.TotalApprovers}} Approved</span>
+        {{end}}
+        <span class="badge badge-muted">Revision {{$sop.RevisionNo}}</span>
       </div>
       <h2 style="margin:0 0 6px; font-size:20px;">{{$sop.Title}}</h2>
       <div class="sop-meta">
@@ -25,7 +29,7 @@
       <button type="button" class="btn btn-primary btn-sm" onclick="printSOPPDF('/sops/{{$sop.ID}}/pdf?v={{$sop.PDFSHA256}}')">&#128424; Print PDF</button>
       <a href="/sops/{{$sop.ID}}/pdf?download=1" class="btn btn-navy btn-sm">Download PDF</a>
       {{end}}
-      {{if or (eq $sop.CreatedBy .User.ID) .User.IsAdmin}}
+      {{if and .Data.IsDocxSource (or (eq $sop.CreatedBy .User.ID) .User.IsAdmin)}}
       <a href="/sops/{{$sop.ID}}/download-docx" class="btn btn-outline btn-sm">Download Word (.docx)</a>
       {{end}}
     </div>
@@ -186,7 +190,23 @@
     </div>
     {{end}}
 
-    <!-- SIGNATORY & APPROVAL TIMELINE -->
+    <!-- SIGNATORY & APPROVAL TIMELINE (or Previous SOP Info) -->
+    {{if $sop.IsPrevious}}
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Previous Approved SOP</h3>
+        <span class="badge badge-gold">No Approval Needed</span>
+      </div>
+      <div class="card-body">
+        <p style="margin:0 0 8px; font-size:13.5px; color:var(--text-secondary);">
+          This is a previously approved SOP uploaded directly by <strong>{{$sop.CreatorName}}</strong> ({{$sop.CreatorPosition}}) on {{formatDateTime $sop.SubmittedAt}}.
+        </p>
+        {{if $sop.ReasonOfChanges}}
+        <div style="font-size:13px; color:var(--text);"><strong>Notes:</strong> {{$sop.ReasonOfChanges}}</div>
+        {{end}}
+      </div>
+    </div>
+    {{else}}
     <div class="card">
       <div class="card-header">
         <h3 class="card-title">Signatories &amp; Approval Chain</h3>
@@ -245,6 +265,7 @@
         </div>
       </div>
     </div>
+    {{end}}
 
     <!-- TARGET RECIPIENTS (STRICT USER COPY LIST) -->
     <div class="card">
@@ -264,6 +285,25 @@
           <span class="badge badge-gold">{{.FullName}} &mdash; {{.Position}}</span>
           {{end}}
         </div>
+
+        {{if .Data.CanManageRecipients}}
+        <details style="margin-top:14px; border-top:1px solid var(--border); padding-top:12px;">
+          <summary style="cursor:pointer; font-weight:700; font-size:13px; color:var(--gold-dark);">+ Send Copy to Additional Users</summary>
+          <form method="POST" action="/sops/{{$sop.ID}}/recipients" style="margin-top:10px;">
+            <div style="display:flex; flex-direction:column; gap:6px; max-height:200px; overflow-y:auto; margin-bottom:10px;">
+              {{range .Data.AllUsers}}
+              {{if .IsActive}}
+              <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+                <input type="checkbox" name="target_user_ids" value="{{.ID}}"/>
+                <span><strong>{{.FullName}}</strong> ({{.Position}})</span>
+              </label>
+              {{end}}
+              {{end}}
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm btn-block">Send Copy to Checked Users</button>
+          </form>
+        </details>
+        {{end}}
 
         {{if $sop.Acknowledgments}}
         <div style="margin-top:16px; border-top:1px solid var(--border); padding-top:12px;">

@@ -278,4 +278,38 @@ func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
 	if len(whList) != 0 {
 		t.Fatalf("STRICT ISOLATION VIOLATION: unchecked user (Warehouse) must have 0 copies, got %d", len(whList))
 	}
+
+	// 10. Upload Previous SOP (.pdf) -> Immediately APPROVED (no approval needed!) & strict copy isolation
+	fakePDF := []byte("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n")
+	prevSOP, err := wf.SubmitPreviousSOP(sender, workflow.SubmitPreviousInput{
+		DocNo:         "SOP-OLD-001",
+		Title:         "LEGACY WAREHOUSE RECEIVING SOP",
+		RevisionNo:    "02",
+		IssueDate:     "January 10, 2024",
+		EffectiveDate: "January 15, 2024",
+		FileName:      "SOP-OLD-001.pdf",
+		FileBytes:     fakePDF,
+		TargetUserIDs: []int64{qcStaff.ID},
+		IPAddress:     "127.0.0.1",
+	})
+	if err != nil {
+		t.Fatalf("SubmitPreviousSOP failed: %v", err)
+	}
+	if prevSOP.Status != models.SOPStatusApproved || !prevSOP.IsPrevious || len(prevSOP.Approvals) != 0 {
+		t.Fatalf("expected immediately APPROVED Previous SOP with 0 approvals, got status=%s prev=%v ap=%d",
+			prevSOP.Status, prevSOP.IsPrevious, len(prevSOP.Approvals))
+	}
+	if ok, _ := wf.CanUserAccessSOP(qcStaff, prevSOP.ID); !ok {
+		t.Fatalf("expected checked recipient (QC) to have immediate copy of Previous SOP")
+	}
+	if ok, _ := wf.CanUserAccessSOP(whStaff, prevSOP.ID); ok {
+		t.Fatalf("expected unchecked user (Warehouse) to have NO copy of Previous SOP")
+	}
+	// Share Previous SOP to Warehouse Staff later
+	if err := wf.AddRecipientsToPreviousSOP(sender, prevSOP.ID, []int64{whStaff.ID}, "127.0.0.1"); err != nil {
+		t.Fatalf("AddRecipientsToPreviousSOP failed: %v", err)
+	}
+	if ok, _ := wf.CanUserAccessSOP(whStaff, prevSOP.ID); !ok {
+		t.Fatalf("expected Warehouse Staff to have access after direct share")
+	}
 }

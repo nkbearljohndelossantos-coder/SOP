@@ -77,12 +77,15 @@ func main() {
 	mux.HandleFunc("GET /sops", authSvc.RequireAuth(app.HandleSOPList))
 	mux.HandleFunc("GET /sops/upload", authSvc.RequireAuth(app.HandleSOPUploadPage))
 	mux.HandleFunc("POST /sops/upload", authSvc.RequireAuth(app.HandleSOPUploadSubmit))
+	mux.HandleFunc("GET /sops/upload-previous", authSvc.RequireAuth(app.HandleSOPUploadPreviousPage))
+	mux.HandleFunc("POST /sops/upload-previous", authSvc.RequireAuth(app.HandleSOPUploadPreviousSubmit))
 	mux.HandleFunc("GET /sops/{id}", authSvc.RequireAuth(app.HandleSOPDetail))
 	mux.HandleFunc("GET /sops/{id}/pdf", authSvc.RequireAuth(app.HandleSOPViewPDF))
 	mux.HandleFunc("GET /sops/{id}/download-docx", authSvc.RequireAuth(app.HandleSOPDownloadDocx))
 	mux.HandleFunc("POST /sops/{id}/approve", authSvc.RequireAuth(app.HandleSOPApprove))
 	mux.HandleFunc("POST /sops/{id}/return", authSvc.RequireAuth(app.HandleSOPReturn))
 	mux.HandleFunc("POST /sops/{id}/resubmit", authSvc.RequireAuth(app.HandleSOPResubmit))
+	mux.HandleFunc("POST /sops/{id}/recipients", authSvc.RequireAuth(app.HandleSOPAddRecipients))
 	mux.HandleFunc("POST /sops/{id}/acknowledge", authSvc.RequireAuth(app.HandleSOPAcknowledge))
 
 	// Admin routes

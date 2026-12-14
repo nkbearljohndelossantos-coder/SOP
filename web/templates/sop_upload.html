@@ -1,4 +1,9 @@
 {{define "content"}}
+<div class="tabs">
+  <a href="/sops/upload" class="tab-item active">Submit New SOP (For Approval)</a>
+  <a href="/sops/upload-previous" class="tab-item">Upload Previous SOP (Already Approved &mdash; No Approval Needed)</a>
+</div>
+
 {{if not .User.HasSignature}}
 <div class="alert alert-danger" style="justify-content:space-between; align-items:center; flex-wrap:wrap;">
   <div>

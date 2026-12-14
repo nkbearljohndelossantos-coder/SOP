@@ -144,6 +144,83 @@ func (a *App) HandleSOPUploadSubmit(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sop.ID), http.StatusSeeOther)
 }
 
+func (a *App) HandleSOPUploadPreviousPage(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "sop_upload_previous.html", PageData{
+		Title:     "Upload Previous SOP (Already Approved)",
+		ActiveNav: "upload_previous",
+		Data: map[string]any{
+			"AllUsers":    a.ListAllUsers(),
+			"DefaultDate": time.Now().Format("January 2, 2006"),
+		},
+	})
+}
+
+func (a *App) HandleSOPUploadPreviousSubmit(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	if err := r.ParseMultipartForm(25 << 20); err != nil {
+		a.setFlashError(w, "File too large (maximum 25 MB).")
+		http.Redirect(w, r, "/sops/upload-previous", http.StatusSeeOther)
+		return
+	}
+
+	file, hdr, err := r.FormFile("sop_file")
+	if err != nil {
+		a.setFlashError(w, "Please select a PDF (.pdf) or Word (.docx) file of the Previous SOP.")
+		http.Redirect(w, r, "/sops/upload-previous", http.StatusSeeOther)
+		return
+	}
+	defer file.Close()
+
+	fileBytes, err := io.ReadAll(io.LimitReader(file, 25<<20))
+	if err != nil {
+		a.setFlashError(w, "Failed to read uploaded file.")
+		http.Redirect(w, r, "/sops/upload-previous", http.StatusSeeOther)
+		return
+	}
+
+	targetUserIDs := parseInt64Slice(r.Form["target_user_ids"])
+
+	sop, err := a.Workflow.SubmitPreviousSOP(u, workflow.SubmitPreviousInput{
+		DocNo:           r.FormValue("doc_no"),
+		Title:           r.FormValue("title"),
+		RevisionNo:      r.FormValue("revision_no"),
+		Supersedes:      r.FormValue("supersedes"),
+		IssueDate:       r.FormValue("issue_date"),
+		EffectiveDate:   r.FormValue("effective_date"),
+		ReasonOfChanges: r.FormValue("reason_of_changes"),
+		FileName:        hdr.Filename,
+		FileBytes:       fileBytes,
+		TargetUserIDs:   targetUserIDs,
+		IPAddress:       auth.ClientIP(r),
+	})
+	if err != nil {
+		a.setFlashError(w, err.Error())
+		http.Redirect(w, r, "/sops/upload-previous", http.StatusSeeOther)
+		return
+	}
+
+	a.setFlashSuccess(w, fmt.Sprintf("Previous SOP %s uploaded as Approved and sent directly to the selected recipient user(s)!", sop.DocNo))
+	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sop.ID), http.StatusSeeOther)
+}
+
+func (a *App) HandleSOPAddRecipients(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	_ = r.ParseForm()
+	userIDs := parseInt64Slice(r.Form["target_user_ids"])
+
+	if err := a.Workflow.AddRecipientsToPreviousSOP(u, sopID, userIDs, auth.ClientIP(r)); err != nil {
+		a.setFlashError(w, err.Error())
+	} else {
+		a.setFlashSuccess(w, "Previous SOP copy sent to the selected additional user(s)!")
+	}
+	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+}
+
 func (a *App) HandleSOPDetail(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r)
 	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -199,8 +276,11 @@ func (a *App) HandleSOPDetail(w http.ResponseWriter, r *http.Request) {
 			"ActiveStep":          activeStep,
 			"CanSignNow":          canSignNow,
 			"CanResubmit":         canResubmit,
+			"CanManageRecipients": sop.IsPrevious && (sop.CreatedBy == u.ID || u.IsAdmin()),
+			"IsDocxSource":        strings.HasSuffix(strings.ToLower(sop.SourceFileName), ".docx"),
 			"IsAcknowledged":      isAcked,
 			"Approvers":           a.ListApprovers(),
+			"AllUsers":            a.ListAllUsers(),
 			"Departments":         a.ListDepartments(),
 			"SelectedApproverIDs": selectedApproverIDs,
 			"SelectedDeptIDs":     selectedDeptIDs,

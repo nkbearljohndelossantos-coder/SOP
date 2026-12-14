@@ -97,6 +97,7 @@ type SOP struct {
 	CreatorSignPath     string     `json:"creator_sign_path,omitempty"`
 	SubmittedAt         time.Time  `json:"submitted_at"`
 	Status              string     `json:"status"`
+	IsPrevious          bool       `json:"is_previous"`
 	ReturnRemarks       string     `json:"return_remarks"`
 	ReturnedByName      string     `json:"returned_by_name,omitempty"`
 	ApprovedAt          *time.Time `json:"approved_at,omitempty"`
