@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <title>{{.Title}} — NKB SOP System</title>
+  <link rel="icon" type="image/png" href="/static/img/nkb-logo.png"/>
+  <link rel="stylesheet" href="/static/css/app.css"/>
+</head>
+<body>
+<div class="app-shell">
+  <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="toggleSidebar(false)"></div>
+
+  <aside id="sidebar" class="sidebar">
+    <div class="sidebar-brand">
+      <div class="sidebar-logo-box">
+        <img src="/static/img/nkb-logo.png" alt="NKB Logo"/>
+      </div>
+      <div class="sidebar-brand-text">
+        <h1>NKB SOP Portal</h1>
+        <span>Document Control &amp; E-Sign</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Workspace</div>
+      <a href="/" class="nav-link {{if eq .ActiveNav "dashboard"}}active{{end}}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Dashboard</span>
+      </a>
+
+      <a href="/sops?tab=my_dept" class="nav-link {{if eq .ActiveNav "sops"}}active{{end}}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>SOP Library</span>
+        {{if gt .Counts.MyDeptCopies 0}}<span class="nav-pill">{{.Counts.MyDeptCopies}}</span>{{end}}
+      </a>
+
+      <a href="/sops?tab=to_approve" class="nav-link {{if eq .ActiveNav "approvals"}}active{{end}}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        <span>For My Approval</span>
+        {{if gt .Counts.ToApprove 0}}<span class="nav-pill nav-pill-warn">{{.Counts.ToApprove}}</span>{{end}}
+      </a>
+
+      <a href="/sops/upload" class="nav-link {{if eq .ActiveNav "upload"}}active{{end}}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Upload SOP (.docx)</span>
+      </a>
+
+      <a href="/template/download" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Download NKB Form</span>
+      </a>
+
+      <div class="nav-section-label">Account</div>
+      <a href="/notifications" class="nav-link {{if eq .ActiveNav "notifications"}}active{{end}}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span>Notifications</span>
+        {{if gt .Counts.UnreadNotifs 0}}<span class="nav-pill nav-pill-danger">{{.Counts.UnreadNotifs}}</span>{{end}}
+      </a>
+
+      <a href="/profile" class="nav-link {{if eq .ActiveNav "profile"}}active{{end}}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Profile &amp; E-Sign</span>
+        {{if not .User.HasSignature}}<span class="nav-pill nav-pill-danger">!</span>{{end}}
+      </a>
+
+      {{if .User.IsAdmin}}
+      <div class="nav-section-label">Administration</div>
+      <a href="/admin" class="nav-link {{if eq .ActiveNav "admin"}}active{{end}}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Admin Panel</span>
+      </a>
+      {{end}}
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-chip">
+        <div class="avatar">{{initials .User.FullName}}</div>
+        <div class="user-chip-info">
+          <div class="user-chip-name">{{.User.FullName}}</div>
+          <div class="user-chip-meta">{{.User.Position}}</div>
+        </div>
+      </div>
+      <form method="POST" action="/logout">
+        <button type="submit" class="btn btn-ghost-dark btn-sm btn-block">Sign Out</button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="mobile-menu-btn" onclick="toggleSidebar()" aria-label="Menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <h2 class="page-title">{{.Title}}</h2>
+      </div>
+      <div class="topbar-actions">
+        <a href="/template/download" class="btn btn-outline btn-sm hide-mobile">Download NKB Form (.docx)</a>
+        <a href="/sops/upload" class="btn btn-primary btn-sm">+ Upload SOP</a>
+      </div>
+    </header>
+
+    <main class="content-wrap">
+      {{if .FlashSuccess}}
+      <div class="alert alert-success">
+        <strong>Success:</strong> <span>{{.FlashSuccess}}</span>
+      </div>
+      {{end}}
+      {{if .FlashError}}
+      <div class="alert alert-danger">
+        <strong>Notice:</strong> <span>{{.FlashError}}</span>
+      </div>
+      {{end}}
+
+      {{template "content" .}}
+    </main>
+  </div>
+</div>
+
+<!-- Mobile Bottom Navigation -->
+<nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+  <div class="mobile-nav-grid">
+    <a href="/" class="mobile-nav-item {{if eq .ActiveNav "dashboard"}}active{{end}}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>Home</span>
+    </a>
+    <a href="/sops?tab=my_dept" class="mobile-nav-item {{if eq .ActiveNav "sops"}}active{{end}}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span>SOPs</span>
+    </a>
+    <a href="/sops/upload" class="mobile-nav-item {{if eq .ActiveNav "upload"}}active{{end}}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+      <span>Upload</span>
+    </a>
+    <a href="/sops?tab=to_approve" class="mobile-nav-item {{if eq .ActiveNav "approvals"}}active{{end}}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      <span>Approve</span>
+      {{if gt .Counts.ToApprove 0}}<span class="mobile-badge">{{.Counts.ToApprove}}</span>{{end}}
+    </a>
+    <a href="/profile" class="mobile-nav-item {{if eq .ActiveNav "profile"}}active{{end}}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span>Profile</span>
+      {{if not .User.HasSignature}}<span class="mobile-badge">!</span>{{end}}
+    </a>
+  </div>
+</nav>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>

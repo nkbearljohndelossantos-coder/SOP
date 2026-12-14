@@ -1,0 +1,16 @@
+# Runtime data, SQLite DB, user signatures, uploaded files & generated PDFs
+data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Compiled binaries
+*.exe
+nkb-sop-server
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

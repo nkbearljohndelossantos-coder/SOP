@@ -1,0 +1,91 @@
+{{define "content"}}
+<div class="tabs">
+  <a href="/sops?tab=my_dept" class="tab-item {{if eq .Data.Tab "my_dept"}}active{{end}}">
+    My SOP Copies ({{.Counts.MyDeptCopies}})
+  </a>
+  <a href="/sops?tab=my_approved" class="tab-item {{if eq .Data.Tab "my_approved"}}active{{end}}">
+    My Approved List ({{.Counts.MyApproved}})
+  </a>
+  <a href="/sops?tab=to_approve" class="tab-item {{if eq .Data.Tab "to_approve"}}active{{end}}">
+    For My Approval
+    {{if gt .Counts.ToApprove 0}}<span class="badge badge-warning">{{.Counts.ToApprove}}</span>{{end}}
+  </a>
+  <a href="/sops?tab=my_pending" class="tab-item {{if eq .Data.Tab "my_pending"}}active{{end}}">
+    My Pending ({{.Counts.MyPending}})
+  </a>
+  <a href="/sops?tab=my_returned" class="tab-item {{if eq .Data.Tab "my_returned"}}active{{end}}">
+    Returned to Me
+    {{if gt .Counts.MyReturned 0}}<span class="badge badge-danger">{{.Counts.MyReturned}}</span>{{end}}
+  </a>
+  {{if .User.IsAdmin}}
+  <a href="/sops?tab=all_admin" class="tab-item {{if eq .Data.Tab "all_admin"}}active{{end}}">
+    All SOPs (Admin)
+  </a>
+  {{end}}
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <form method="GET" action="/sops" style="display:flex; gap:8px; flex:1; max-width:500px;">
+      <input type="hidden" name="tab" value="{{.Data.Tab}}"/>
+      <input type="text" name="q" value="{{.Data.Search}}" class="form-control" placeholder="Search Document No., SOP Title, or Sender..."/>
+      <button type="submit" class="btn btn-navy">Search</button>
+    </form>
+    <a href="/sops/upload" class="btn btn-primary">+ Upload Official SOP (.docx)</a>
+  </div>
+  <div class="card-body">
+    {{if .Data.SOPs}}
+    <div class="sop-list">
+      {{range .Data.SOPs}}
+      <div class="sop-item">
+        <div class="sop-item-main">
+          <div class="sop-item-top">
+            <span class="sop-docno">{{.DocNo}}</span>
+            <span class="badge {{statusClass .Status}}">{{.StatusLabel}}</span>
+            <span class="badge badge-muted">Rev {{.RevisionNo}}</span>
+            <span class="badge badge-info">{{.SignedCount}}/{{.TotalApprovers}} Approved</span>
+            {{if .IsAcknowledged}}<span class="badge badge-success">&#10003; Acknowledged</span>{{end}}
+          </div>
+          <a href="/sops/{{.ID}}" class="sop-title-link">{{.Title}}</a>
+          <div class="sop-meta">
+            <span>Prepared by: <strong>{{.CreatorName}}</strong> ({{.CreatorPosition}})</span>
+            <span>Effective: {{.EffectiveDate}}</span>
+            <span>Sent to:
+              {{range $i, $u := .TargetUsers}}{{if $i}}, {{end}}{{$u.FullName}}{{end}}
+            </span>
+          </div>
+          {{if eq .Status "RETURNED"}}
+          <div style="margin-top:6px; font-size:13px; color:var(--danger); background:var(--danger-bg); padding:6px 10px; border-radius:7px; border:1px solid var(--danger-border);">
+            <strong>Returned by {{.ReturnedByName}}:</strong> {{.ReturnRemarks}}
+          </div>
+          {{end}}
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a href="/sops/{{.ID}}" class="btn btn-navy btn-sm">Open PDF &amp; Details</a>
+          {{if eq .Status "APPROVED"}}
+          <button type="button" class="btn btn-primary btn-sm" onclick="printSOPPDF('/sops/{{.ID}}/pdf?v={{.PDFSHA256}}')">&#128424; Print PDF</button>
+          <a href="/sops/{{.ID}}/pdf?download=1" class="btn btn-outline btn-sm">Download PDF</a>
+          {{end}}
+        </div>
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <div class="empty-state">
+      <h3>No SOPs Found in This View</h3>
+      <p>
+        {{if eq .Data.Tab "my_dept"}}
+          Only Approved SOPs specifically sent to <strong>{{.User.FullName}}</strong> appear here. Users who were not checked do not receive a copy.
+        {{else if eq .Data.Tab "to_approve"}}
+          You have no SOPs waiting for your Department Head approval right now.
+        {{else if eq .Data.Tab "my_returned"}}
+          None of your submitted SOPs have been returned for revision.
+        {{else}}
+          Upload an official NKB Word (.docx) SOP to get started.
+        {{end}}
+      </p>
+    </div>
+    {{end}}
+  </div>
+</div>
+{{end}}

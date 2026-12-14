@@ -1,0 +1,292 @@
+{{define "content"}}
+{{$sop := .Data.SOP}}
+
+<!-- Top Status Bar -->
+<div class="card">
+  <div class="card-body" style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+    <div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+        <span class="sop-docno">{{$sop.DocNo}}</span>
+        <span class="badge {{statusClass $sop.Status}}">{{$sop.StatusLabel}}</span>
+        <span class="badge badge-muted">Revision {{$sop.RevisionNo}}</span>
+        <span class="badge badge-info">{{$sop.SignedCount}} / {{$sop.TotalApprovers}} Approved</span>
+      </div>
+      <h2 style="margin:0 0 6px; font-size:20px;">{{$sop.Title}}</h2>
+      <div class="sop-meta">
+        <span><strong>Prepared By:</strong> {{$sop.CreatorName}} ({{$sop.CreatorPosition}})</span>
+        <span><strong>Effective Date:</strong> {{$sop.EffectiveDate}}</span>
+        {{if $sop.IssueDate}}<span><strong>Issue Date:</strong> {{$sop.IssueDate}}</span>{{end}}
+        <span><strong>Supersedes:</strong> {{$sop.Supersedes}}</span>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a href="/sops/{{$sop.ID}}/pdf" target="_blank" class="btn btn-outline btn-sm">Open PDF Tab</a>
+      {{if eq $sop.Status "APPROVED"}}
+      <button type="button" class="btn btn-primary btn-sm" onclick="printSOPPDF('/sops/{{$sop.ID}}/pdf?v={{$sop.PDFSHA256}}')">&#128424; Print PDF</button>
+      <a href="/sops/{{$sop.ID}}/pdf?download=1" class="btn btn-navy btn-sm">Download PDF</a>
+      {{end}}
+      {{if or (eq $sop.CreatedBy .User.ID) .User.IsAdmin}}
+      <a href="/sops/{{$sop.ID}}/download-docx" class="btn btn-outline btn-sm">Download Word (.docx)</a>
+      {{end}}
+    </div>
+  </div>
+</div>
+
+{{if eq $sop.Status "RETURNED"}}
+<div class="alert alert-danger">
+  <div>
+    <strong>Returned for Revision by {{$sop.ReturnedByName}}:</strong><br/>
+    <span>{{$sop.ReturnRemarks}}</span>
+  </div>
+</div>
+{{end}}
+
+<div class="grid-detail">
+  <!-- LEFT COLUMN: Official NKB PDF Inline Viewer (Phone/Tablet/Desktop via PDF.js) -->
+  <div>
+    <div class="card" style="padding:0;">
+      <div class="pdf-viewer-shell">
+        <div class="pdf-toolbar">
+          <div class="pdf-toolbar-group">
+            <strong style="font-size:13.5px;">Official NKB SOP PDF Preview</strong>
+            <span id="pdf-page-info" style="font-size:12px; color:#cbd5e1; margin-left:6px;">Loading PDF...</span>
+          </div>
+          <div class="pdf-toolbar-group">
+            {{if eq $sop.Status "APPROVED"}}
+            <button type="button" class="pdf-btn" style="background:var(--gold); border-color:var(--gold);" onclick="printSOPPDF('/sops/{{$sop.ID}}/pdf?v={{$sop.PDFSHA256}}')">&#128424; Print</button>
+            {{end}}
+            <button type="button" id="pdf-zoom-out" class="pdf-btn">&minus;</button>
+            <button type="button" id="pdf-zoom-fit" class="pdf-btn">Fit</button>
+            <button type="button" id="pdf-zoom-in" class="pdf-btn">+</button>
+          </div>
+        </div>
+        <div id="pdf-pages-stage" class="pdf-pages-stage" data-pdf-url="/sops/{{$sop.ID}}/pdf?v={{$sop.PDFSHA256}}">
+          <div style="color:#e2e8f0; padding:32px; font-size:14px;">Rendering Official NKB SOP PDF pages...</div>
+        </div>
+      </div>
+    </div>
+    {{if $sop.PDFSHA256}}
+    <div style="font-size:11.5px; color:var(--text-muted); margin-top:-10px; margin-bottom:16px; word-break:break-all;">
+      Controlled PDF Integrity SHA-256: <code>{{$sop.PDFSHA256}}</code>
+    </div>
+    {{end}}
+  </div>
+
+  <!-- RIGHT COLUMN: Actions, Signatories, Distribution & Acknowledgments -->
+  <div>
+    <!-- APPROVER ACTION CARD (only shown to the active Department Head Approver) -->
+    {{if .Data.CanSignNow}}
+    <div class="card" style="border: 2px solid var(--gold);">
+      <div class="card-header" style="background: var(--gold-light);">
+        <h3 class="card-title" style="color: var(--gold-dark);">Your Action Required — Department Head Approval</h3>
+      </div>
+      <div class="card-body">
+        {{if not .User.HasSignature}}
+        <div class="alert alert-danger" style="margin-bottom:12px;">
+          You have not set up an E-Signature in your Profile yet. <a href="/profile" style="font-weight:700; text-decoration:underline;">Configure your E-Signature here</a> before approving.
+        </div>
+        {{else}}
+        <div style="margin-bottom:14px; padding:10px; background:var(--surface-alt); border:1px solid var(--border); border-radius:9px; text-align:center;">
+          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">Your recognized E-Sign to be stamped on this PDF:</div>
+          <img src="/signatures/{{.User.SignaturePath}}" alt="My E-Sign" style="max-height:46px; max-width:180px; object-fit:contain;"/>
+          <div style="font-size:12.5px; font-weight:700;">{{.User.FullName}}</div>
+          <div style="font-size:11.5px; color:var(--text-secondary);">{{.User.Position}}</div>
+        </div>
+        {{end}}
+
+        <form method="POST" action="/sops/{{$sop.ID}}/approve" style="margin-bottom:16px;">
+          {{if .User.HasSigningPIN}}
+          <div class="form-group">
+            <label class="form-label" for="signing_pin">Signing PIN *</label>
+            <input class="form-control" type="password" id="signing_pin" name="signing_pin" placeholder="Enter your Signing PIN" required/>
+          </div>
+          {{end}}
+          <div class="form-group">
+            <label class="form-label" for="ap_remarks">Approval Notes (Optional)</label>
+            <input class="form-control" id="ap_remarks" name="remarks" placeholder="e.g., Reviewed and approved for implementation"/>
+          </div>
+          <button type="submit" class="btn btn-success btn-lg btn-block" {{if not .User.HasSignature}}disabled style="opacity:0.5;cursor:not-allowed;"{{end}}>
+            &#10003; Approve &amp; Stamp My E-Signature
+          </button>
+        </form>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;"/>
+
+        <form method="POST" action="/sops/{{$sop.ID}}/return">
+          <div class="form-group">
+            <label class="form-label" for="ret_remarks" style="color:var(--danger);">Not Approved? Return to Sender (Remarks Required)</label>
+            <textarea class="form-control" id="ret_remarks" name="remarks" placeholder="Explain clearly what needs to be revised in the Word SOP..." required></textarea>
+          </div>
+          <button type="submit" class="btn btn-danger btn-block">
+            &#8617; Disapprove &amp; Return to Sender
+          </button>
+        </form>
+      </div>
+    </div>
+    {{end}}
+
+    <!-- SENDER RESUBMIT CARD (when SOP is RETURNED) -->
+    {{if .Data.CanResubmit}}
+    <div class="card" style="border: 2px solid var(--danger-border);">
+      <div class="card-header" style="background: var(--danger-bg);">
+        <h3 class="card-title" style="color: var(--danger);">Revise &amp; Re-Upload Official Word (.docx)</h3>
+      </div>
+      <div class="card-body">
+        <div class="alert alert-warning" style="margin-bottom:12px; font-size:13px;">
+          <strong>Reminder:</strong> Always use the <strong>Official NKB SOP Word Layout (.docx)</strong> from this System for your revised file. Download your previous Word file above or get a fresh copy of the <a href="/template/download" style="font-weight:700; text-decoration:underline;">Official NKB Form</a>.
+        </div>
+        <form method="POST" action="/sops/{{$sop.ID}}/resubmit" enctype="multipart/form-data">
+          <div class="form-group">
+            <label class="form-label">Revised Official NKB Word File (.docx) *</label>
+            <div class="dropzone" style="padding:16px;">
+              <input type="file" name="sop_file" accept=".docx" required/>
+              <div class="dropzone-title" style="font-size:14px;">Tap to select revised .docx file</div>
+              <div class="dropzone-file"><span class="dropzone-filename">No file selected</span></div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">SOP Title</label>
+            <input class="form-control" name="title" value="{{$sop.Title}}" required/>
+          </div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label">Revision No.</label>
+              <input class="form-control" name="revision_no" value="{{$sop.RevisionNo}}"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Effective Date</label>
+              <input class="form-control" name="effective_date" value="{{$sop.EffectiveDate}}"/>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Reason of Changes</label>
+            <input class="form-control" name="reason_of_changes" value="{{$sop.ReasonOfChanges}}"/>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Re-Upload &amp; Re-Submit for Approval</button>
+        </form>
+      </div>
+    </div>
+    {{end}}
+
+    <!-- READ & ACKNOWLEDGE CARD (when APPROVED) -->
+    {{if eq $sop.Status "APPROVED"}}
+    <div class="card" style="border-color: var(--success-border);">
+      <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        {{if .Data.IsAcknowledged}}
+        <div>
+          <span class="badge badge-success">&#10003; Read &amp; Acknowledged</span>
+          <div style="font-size:13px; color:var(--text-secondary); margin-top:4px;">You have acknowledged this controlled SOP.</div>
+        </div>
+        {{else}}
+        <div>
+          <strong style="font-size:14px;">Department Acknowledgment</strong>
+          <div style="font-size:12.5px; color:var(--text-secondary);">Confirm you have read and understood this approved SOP.</div>
+        </div>
+        <form method="POST" action="/sops/{{$sop.ID}}/acknowledge">
+          <button type="submit" class="btn btn-success btn-sm">I Read &amp; Acknowledge</button>
+        </form>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+
+    <!-- SIGNATORY & APPROVAL TIMELINE -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Signatories &amp; Approval Chain</h3>
+      </div>
+      <div class="card-body">
+        <div class="timeline">
+          <!-- Prepared By -->
+          <div class="timeline-item">
+            <div class="timeline-dot ok">&#10003;</div>
+            <div style="flex:1;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span style="font-size:11.5px; font-weight:700; text-transform:uppercase; color:var(--text-muted);">Prepared By (Sender)</span>
+                <span class="badge badge-success">Signed</span>
+              </div>
+              <div style="font-weight:700; font-size:14px;">{{$sop.CreatorName}}</div>
+              <div style="font-size:12.5px; color:var(--text-secondary);">{{$sop.CreatorPosition}}</div>
+              <div style="font-size:11.5px; color:var(--text-muted);">{{formatDateTime $sop.SubmittedAt}}</div>
+              {{if $sop.CreatorSignPath}}
+              <div class="timeline-sig-thumb">
+                <img src="/signatures/{{$sop.CreatorSignPath}}" alt="Prepared By E-Sign"/>
+              </div>
+              {{end}}
+            </div>
+          </div>
+
+          <!-- Approvers -->
+          {{range $sop.Approvals}}
+          {{$isTurn := and $.Data.ActiveStep (eq $.Data.ActiveStep.ID .ID)}}
+          <div class="timeline-item {{if $isTurn}}active-turn{{end}}">
+            <div class="timeline-dot {{if eq .Status "APPROVED"}}ok{{else if eq .Status "RETURNED"}}err{{else if $isTurn}}warn{{end}}">
+              {{if eq .Status "APPROVED"}}&#10003;{{else if eq .Status "RETURNED"}}!{{else}}{{.StepOrder}}{{end}}
+            </div>
+            <div style="flex:1;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span style="font-size:11.5px; font-weight:700; text-transform:uppercase; color:var(--text-muted);">{{.RoleLabel}}</span>
+                <span class="badge {{statusClass .Status}}">{{if $isTurn}}Active Turn{{else}}{{.Status}}{{end}}</span>
+              </div>
+              <div style="font-weight:700; font-size:14px;">{{.SignerName}}</div>
+              <div style="font-size:12.5px; color:var(--text-secondary);">{{.SignerPosition}}</div>
+              {{if .ActedAt}}
+              <div style="font-size:11.5px; color:var(--text-muted);">{{formatDateTimePtr .ActedAt}}</div>
+              {{end}}
+              {{if .Remarks}}
+              <div style="margin-top:4px; font-size:12.5px; color:var(--text); background:#fff; padding:5px 8px; border-radius:6px; border:1px solid var(--border);">
+                <em>"{{.Remarks}}"</em>
+              </div>
+              {{end}}
+              {{if and (eq .Status "APPROVED") .SignaturePathSnapshot}}
+              <div class="timeline-sig-thumb">
+                <img src="/signatures/{{.SignaturePathSnapshot}}" alt="Approver E-Sign"/>
+              </div>
+              {{end}}
+            </div>
+          </div>
+          {{end}}
+        </div>
+      </div>
+    </div>
+
+    <!-- TARGET RECIPIENTS (STRICT USER COPY LIST) -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Authorized Copy Holders</h3>
+      </div>
+      <div class="card-body">
+        <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-secondary);">
+          {{if eq $sop.Status "APPROVED"}}
+            Distributed exclusively to the checked Users below. Unlisted users have no copy in the system.
+          {{else}}
+            Will be distributed exclusively to these checked Users once all Approvers have signed:
+          {{end}}
+        </p>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          {{range $sop.TargetUsers}}
+          <span class="badge badge-gold">{{.FullName}} &mdash; {{.Position}}</span>
+          {{end}}
+        </div>
+
+        {{if $sop.Acknowledgments}}
+        <div style="margin-top:16px; border-top:1px solid var(--border); padding-top:12px;">
+          <div style="font-size:12.5px; font-weight:700; margin-bottom:8px;">Read &amp; Acknowledged By ({{len $sop.Acknowledgments}}):</div>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            {{range $sop.Acknowledgments}}
+            <div style="font-size:12.5px; display:flex; justify-content:space-between; gap:8px;">
+              <span><strong>{{.UserName}}</strong> ({{.UserPosition}})</span>
+              <span style="color:var(--text-muted);">{{formatDateTime .AcknowledgedAt}}</span>
+            </div>
+            {{end}}
+          </div>
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Vendored Offline PDF.js for Mobile, Tablet & Desktop -->
+<script src="/static/vendor/pdf.min.js"></script>
+{{end}}

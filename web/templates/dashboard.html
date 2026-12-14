@@ -1,0 +1,191 @@
+{{define "content"}}
+{{if not .User.HasSignature}}
+<div class="alert alert-warning" style="justify-content:space-between; align-items:center; flex-wrap:wrap;">
+  <div>
+    <strong>Action Required — Setup Your E-Signature:</strong>
+    You have not configured an E-Signature in your Profile yet. An active E-Signature is required for the System to recognize and stamp your signature when uploading or approving SOPs.
+  </div>
+  <a href="/profile" class="btn btn-primary btn-sm">Setup E-Signature Now</a>
+</div>
+{{end}}
+
+<!-- Prominent Official Layout Reminder -->
+<div class="alert alert-info" style="background: var(--gold-light); border: 1.5px solid var(--gold); color: var(--navy); justify-content:space-between; align-items:center; flex-wrap:wrap;">
+  <div>
+    <strong style="color: var(--gold-dark);">&#9888; Important Notice to All Users &mdash; Use the Official System SOP Layout:</strong><br/>
+    <span>Please download and use <strong>only</strong> the <strong>Official NKB SOP Word Form (.docx)</strong> provided by this System. Files using any other layout will <strong>not be recognized and will be automatically rejected</strong> upon upload.</span>
+  </div>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <a href="/template/download" class="btn btn-navy btn-sm">Download Official NKB Form (.docx)</a>
+    <a href="/sops/upload" class="btn btn-primary btn-sm">Upload SOP</a>
+  </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="kpi-grid">
+  <a href="/sops?tab=to_approve" class="kpi-card kpi-warn">
+    <span class="kpi-label">For My Approval</span>
+    <span class="kpi-value">{{.Counts.ToApprove}}</span>
+    <span class="kpi-sub">Waiting for your E-Signature</span>
+  </a>
+  <a href="/sops?tab=my_returned" class="kpi-card kpi-danger">
+    <span class="kpi-label">Returned for Revision</span>
+    <span class="kpi-value">{{.Counts.MyReturned}}</span>
+    <span class="kpi-sub">Sent back by Approver</span>
+  </a>
+  <a href="/sops?tab=my_approved" class="kpi-card kpi-success">
+    <span class="kpi-label">My Approved SOPs</span>
+    <span class="kpi-value">{{.Counts.MyApproved}}</span>
+    <span class="kpi-sub">Submitted or Approved by you</span>
+  </a>
+  <a href="/sops?tab=my_dept" class="kpi-card kpi-gold">
+    <span class="kpi-label">My SOP Copies</span>
+    <span class="kpi-value">{{.Counts.MyDeptCopies}}</span>
+    <span class="kpi-sub">Approved SOPs sent to you</span>
+  </a>
+</div>
+
+<!-- Quick Actions Banner -->
+<div class="card">
+  <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+    <div>
+      <h3 style="margin:0 0 4px; font-size:16px;">Official NKB SOP Form Workflow</h3>
+      <p style="margin:0; font-size:13.5px; color:var(--text-secondary);">
+        1. Download the official <strong>NKB Word (.docx) Form</strong> &rarr;
+        2. Fill out your SOP &rarr;
+        3. Upload to auto-convert into PDF with stamped E-Signatures &amp; route to checked Department Head Approvers.
+      </p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <a href="/template/download" class="btn btn-outline">Download Official NKB Form (.docx)</a>
+      <a href="/sops/upload" class="btn btn-primary">Upload SOP (.docx)</a>
+    </div>
+  </div>
+</div>
+
+{{if .Data.Returned}}
+<div class="card" style="border-color: var(--danger-border);">
+  <div class="card-header" style="background: var(--danger-bg);">
+    <h3 class="card-title" style="color: var(--danger);">Returned SOPs — Needs Your Revision</h3>
+    <a href="/sops?tab=my_returned" class="btn btn-outline btn-sm">View All</a>
+  </div>
+  <div class="card-body">
+    <div class="sop-list">
+      {{range .Data.Returned}}
+      <div class="sop-item">
+        <div class="sop-item-main">
+          <div class="sop-item-top">
+            <span class="sop-docno">{{.DocNo}}</span>
+            <span class="badge badge-danger">Returned for Revision</span>
+          </div>
+          <a href="/sops/{{.ID}}" class="sop-title-link">{{.Title}}</a>
+          <div class="sop-meta">
+            <span><strong>Returned by:</strong> {{.ReturnedByName}}</span>
+            <span><strong>Remarks:</strong> {{.ReturnRemarks}}</span>
+          </div>
+        </div>
+        <a href="/sops/{{.ID}}" class="btn btn-danger btn-sm">Revise &amp; Re-Upload</a>
+      </div>
+      {{end}}
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{if .Data.ToApprove}}
+<div class="card" style="border-color: var(--gold-border);">
+  <div class="card-header" style="background: var(--gold-light);">
+    <h3 class="card-title" style="color: var(--gold-dark);">Pending Your Approval &amp; E-Signature</h3>
+    <a href="/sops?tab=to_approve" class="btn btn-outline btn-sm">View Queue</a>
+  </div>
+  <div class="card-body">
+    <div class="sop-list">
+      {{range .Data.ToApprove}}
+      <div class="sop-item">
+        <div class="sop-item-main">
+          <div class="sop-item-top">
+            <span class="sop-docno">{{.DocNo}}</span>
+            <span class="badge badge-warning">Rev {{.RevisionNo}}</span>
+            <span class="badge badge-info">{{.SignedCount}}/{{.TotalApprovers}} Signed</span>
+          </div>
+          <a href="/sops/{{.ID}}" class="sop-title-link">{{.Title}}</a>
+          <div class="sop-meta">
+            <span>Prepared by: <strong>{{.CreatorName}}</strong> ({{.CreatorPosition}})</span>
+            <span>Submitted: {{formatDateTime .SubmittedAt}}</span>
+          </div>
+        </div>
+        <a href="/sops/{{.ID}}" class="btn btn-primary btn-sm">Review PDF &amp; Sign</a>
+      </div>
+      {{end}}
+    </div>
+  </div>
+</div>
+{{end}}
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">My Received SOP Copies</h3>
+      <a href="/sops?tab=my_dept" class="btn btn-outline btn-sm">See All</a>
+    </div>
+    <div class="card-body">
+      {{if .Data.DeptSOPs}}
+      <div class="sop-list">
+        {{range .Data.DeptSOPs}}
+        <div class="sop-item">
+          <div class="sop-item-main">
+            <div class="sop-item-top">
+              <span class="sop-docno">{{.DocNo}}</span>
+              <span class="badge badge-success">Approved</span>
+              {{if .IsAcknowledged}}<span class="badge badge-muted">Acknowledged</span>{{end}}
+            </div>
+            <a href="/sops/{{.ID}}" class="sop-title-link">{{.Title}}</a>
+            <div class="sop-meta">
+              <span>Rev {{.RevisionNo}}</span>
+              <span>Effective: {{.EffectiveDate}}</span>
+            </div>
+          </div>
+          <a href="/sops/{{.ID}}" class="btn btn-outline btn-sm">View PDF</a>
+        </div>
+        {{end}}
+      </div>
+      {{else}}
+      <div class="empty-state">
+        <h3>No SOPs Sent to You Yet</h3>
+        <p>Only Approved SOPs specifically sent to <strong>{{.User.FullName}}</strong> will appear here.</p>
+      </div>
+      {{end}}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Recent Notifications</h3>
+      <a href="/notifications" class="btn btn-outline btn-sm">View All</a>
+    </div>
+    <div class="card-body">
+      {{if .Data.Notifications}}
+      <div class="timeline">
+        {{range .Data.Notifications}}
+        <div class="timeline-item">
+          <div class="timeline-dot {{if eq .Kind "success"}}ok{{else if eq .Kind "danger"}}err{{else}}warn{{end}}">!</div>
+          <div style="flex:1; min-width:0;">
+            <div style="font-weight:700; font-size:13.5px;">
+              {{if .SOPID}}<a href="/sops/{{.SOPID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}
+            </div>
+            <div style="font-size:13px; color:var(--text-secondary);">{{.Message}}</div>
+            <div style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">{{formatDateTime .CreatedAt}}</div>
+          </div>
+        </div>
+        {{end}}
+      </div>
+      {{else}}
+      <div class="empty-state">
+        <h3>All Caught Up</h3>
+        <p>No notifications right now.</p>
+      </div>
+      {{end}}
+    </div>
+  </div>
+</div>
+{{end}}

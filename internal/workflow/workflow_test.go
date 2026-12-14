@@ -1,0 +1,275 @@
+package workflow_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"nkb-sop-system/internal/auth"
+	"nkb-sop-system/internal/config"
+	"nkb-sop-system/internal/db"
+	"nkb-sop-system/internal/docx"
+	"nkb-sop-system/internal/models"
+	"nkb-sop-system/internal/pdfengine"
+	"nkb-sop-system/internal/signature"
+	"nkb-sop-system/internal/workflow"
+	"nkb-sop-system/web"
+)
+
+func makeTestSignaturePNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 200, 80))
+	// Fill white background
+	for y := 0; y < 80; y++ {
+		for x := 0; x < 200; x++ {
+			img.Set(x, y, color.RGBA{255, 255, 255, 255})
+		}
+	}
+	// Draw dark ink signature stroke
+	for x := 25; x < 175; x++ {
+		y := 40 + (x%17 - 8)
+		for dy := -2; dy <= 2; dy++ {
+			img.Set(x, y+dy, color.RGBA{15, 23, 42, 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func makeUnofficialDocx(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("word/document.xml")
+	_, _ = w.Write([]byte(`<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Random unofficial Word document</w:t></w:r></w:p></w:body></w:document>`))
+	_ = zw.Close()
+	return buf.Bytes()
+}
+
+func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("SOP_DATA_DIR", tmp)
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	if cfg.BrowserPath == "" {
+		t.Skip("headless browser not available in environment")
+	}
+
+	conn, err := db.Open(cfg.DBPath)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer conn.Close()
+
+	logoPNG, err := web.Assets.ReadFile("static/img/nkb-logo.png")
+	if err != nil {
+		t.Fatalf("read logo: %v", err)
+	}
+
+	authSvc := auth.NewService(conn, false)
+	renderer := pdfengine.NewRenderer(cfg.BrowserPath, cfg.SignDir, logoPNG)
+	wf := workflow.NewService(conn, renderer, cfg.UploadDir, cfg.PDFDir)
+
+	// 1. Verify Official Template Generation & Strict Validation
+	officialDocx, err := docx.GenerateOfficialTemplate(logoPNG, docx.TemplateDefaults{
+		Title:         "SUPPLIER QUALIFICATION AND EVALUATION PROCEDURE",
+		DocNo:         "SOP-PUR-001",
+		RevisionNo:    "00",
+		Supersedes:    "nil",
+		EffectiveDate: "November 19, 2026",
+	})
+	if err != nil {
+		t.Fatalf("GenerateOfficialTemplate: %v", err)
+	}
+	if _, err := docx.ValidateOfficialTemplate(officialDocx); err != nil {
+		t.Fatalf("expected official template to pass validation, got: %v", err)
+	}
+	if _, err := docx.ValidateOfficialTemplate(makeUnofficialDocx(t)); err == nil {
+		t.Fatalf("expected unofficial docx to be REJECTED, but it passed")
+	}
+
+	// 2. Fetch seeded users:
+	// Sender: Purchasing Staff (staff.purchasing@nkb.local)
+	// Approver: QA Dept Head (qa.head@nkb.local)
+	// Target Dept Recipient: QC Staff (staff.qc@nkb.local) -> QC dept WILL be selected
+	// Unselected Dept User: Warehouse Staff (staff.warehouse@nkb.local) -> WH dept will NOT be selected
+	sender, err := authSvc.GetUserByEmail("staff.purchasing@nkb.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	approver, err := authSvc.GetUserByEmail("qa.head@nkb.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	finalApprover, err := authSvc.GetUserByEmail("plant.manager@nkb.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	qcStaff, err := authSvc.GetUserByEmail("staff.qc@nkb.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	whStaff, err := authSvc.GetUserByEmail("staff.warehouse@nkb.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Setup E-Signatures (auto-removing white background -> transparent PNG)
+	sigPNG := makeTestSignaturePNG(t)
+	senderSig, err := signature.ProcessUploadedImage(bytes.NewReader(sigPNG), cfg.SignDir, sender.ID)
+	if err != nil {
+		t.Fatalf("process sender sig: %v", err)
+	}
+	_, _ = conn.Exec(`UPDATE users SET signature_path = ? WHERE id = ?`, senderSig, sender.ID)
+	sender.SignaturePath = senderSig
+
+	approverSig, err := signature.ProcessUploadedImage(bytes.NewReader(sigPNG), cfg.SignDir, approver.ID)
+	if err != nil {
+		t.Fatalf("process approver sig: %v", err)
+	}
+	_, _ = conn.Exec(`UPDATE users SET signature_path = ? WHERE id = ?`, approverSig, approver.ID)
+	approver.SignaturePath = approverSig
+
+	finalSig, err := signature.ProcessUploadedImage(bytes.NewReader(sigPNG), cfg.SignDir, finalApprover.ID)
+	if err != nil {
+		t.Fatalf("process final approver sig: %v", err)
+	}
+	_, _ = conn.Exec(`UPDATE users SET signature_path = ? WHERE id = ?`, finalSig, finalApprover.ID)
+	finalApprover.SignaturePath = finalSig
+
+	// 4. Submit with unofficial docx -> MUST FAIL
+	_, err = wf.SubmitSOP(sender, workflow.SubmitInput{
+		DocNo:           "SOP-BAD-001",
+		Title:           "BAD FORM",
+		FileName:        "random.docx",
+		FileBytes:       makeUnofficialDocx(t),
+		ApproverIDs:     []int64{approver.ID},
+		FinalApproverID: finalApprover.ID,
+	})
+	if err == nil {
+		t.Fatalf("expected unofficial docx submission to fail")
+	}
+
+	// 5. Submit with Official NKB Template -> Checked Approver + Final Approver!
+	sop, err := wf.SubmitSOP(sender, workflow.SubmitInput{
+		DocNo:           "SOP-PUR-001",
+		Title:           "SUPPLIER QUALIFICATION AND EVALUATION PROCEDURE",
+		RevisionNo:      "00",
+		Supersedes:      "nil",
+		EffectiveDate:   "November 19, 2026",
+		ReasonOfChanges: "Initial issue",
+		FileName:        "NKB_Official_SOP_Form.docx",
+		FileBytes:       officialDocx,
+		ApproverIDs:     []int64{approver.ID},
+		FinalApproverID: finalApprover.ID,
+	})
+	if err != nil {
+		t.Fatalf("SubmitSOP failed: %v", err)
+	}
+	if sop.Status != models.SOPStatusPending {
+		t.Fatalf("expected PENDING_APPROVAL, got %s", sop.Status)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.PDFDir, sop.CurrentPDFPath)); err != nil {
+		t.Fatalf("expected generated PDF file on disk: %v", err)
+	}
+
+	// Before approval, NEITHER QC Staff NOR Warehouse Staff can access it!
+	if ok, _ := wf.CanUserAccessSOP(qcStaff, sop.ID); ok {
+		t.Fatalf("target dept user should NOT access SOP before approval")
+	}
+	if ok, _ := wf.CanUserAccessSOP(whStaff, sop.ID); ok {
+		t.Fatalf("unselected dept user should NOT access SOP")
+	}
+
+	// 6. Approver DISAPPROVES / RETURNS SOP -> MUST RETURN TO SENDER
+	returnedSOP, err := wf.ReturnSOP(approver, sop.ID, "Please add Halal supplier verification clause in Section 6.2.3.", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("ReturnSOP failed: %v", err)
+	}
+	if returnedSOP.Status != models.SOPStatusReturned {
+		t.Fatalf("expected RETURNED, got %s", returnedSOP.Status)
+	}
+	returnedList, _ := wf.ListSOPsForUser(sender, "my_returned", "")
+	if len(returnedList) != 1 || returnedList[0].ID != sop.ID {
+		t.Fatalf("expected returned SOP to appear in sender's Returned list")
+	}
+
+	// 7. Sender RE-SUBMITS revised official Word file -> BACK TO APPROVER
+	resubmitted, err := wf.ResubmitSOP(sender, sop.ID, workflow.SubmitInput{
+		FileName:  "NKB_Official_SOP_Form_Revised.docx",
+		FileBytes: officialDocx,
+	})
+	if err != nil {
+		t.Fatalf("ResubmitSOP failed: %v", err)
+	}
+	if resubmitted.Status != models.SOPStatusPending {
+		t.Fatalf("expected PENDING_APPROVAL after resubmit, got %s", resubmitted.Status)
+	}
+
+	// 8. Step 1 Approver (QA Dept Head) signs -> Still PENDING_APPROVAL waiting for Final Approver!
+	step1SOP, err := wf.ApproveSOP(approver, sop.ID, "QA reviewed and approved.", "", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("Step 1 ApproveSOP failed: %v", err)
+	}
+	if step1SOP.Status != models.SOPStatusPending {
+		t.Fatalf("expected PENDING_APPROVAL until Final Approver signs, got %s", step1SOP.Status)
+	}
+
+	// 9. Final Approver (Plant Manager) signs -> Now APPROVED & distributed!
+	approvedSOP, err := wf.ApproveSOP(finalApprover, sop.ID, "Final approval granted.", "", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("Final ApproveSOP failed: %v", err)
+	}
+	if approvedSOP.Status != models.SOPStatusApproved {
+		t.Fatalf("expected APPROVED after Final Approver signs, got %s", approvedSOP.Status)
+	}
+	if approvedSOP.IssueDate == "" {
+		t.Fatalf("expected IssueDate to be auto-stamped upon final approval")
+	}
+
+	// Verify Sender's Approved list contains it
+	senderApproved, _ := wf.ListSOPsForUser(sender, "my_approved", "")
+	if len(senderApproved) != 1 || senderApproved[0].ID != sop.ID {
+		t.Fatalf("expected SOP in sender's Approved list")
+	}
+
+	// Verify STRICT COPY ISOLATION:
+	// - Checked Approver (qa.head) & Final Approver (plant.manager) automatically receive copies!
+	if ok, _ := wf.CanUserAccessSOP(approver, sop.ID); !ok {
+		t.Fatalf("expected checked approver to have access")
+	}
+	if ok, _ := wf.CanUserAccessSOP(finalApprover, sop.ID); !ok {
+		t.Fatalf("expected final approver to have access")
+	}
+	apList, _ := wf.ListSOPsForUser(approver, "my_dept", "")
+	if len(apList) != 1 || apList[0].ID != sop.ID {
+		t.Fatalf("expected checked approver to automatically receive a copy in My SOP Copies")
+	}
+	finalList, _ := wf.ListSOPsForUser(finalApprover, "my_dept", "")
+	if len(finalList) != 1 || finalList[0].ID != sop.ID {
+		t.Fatalf("expected final approver to automatically receive a copy in My SOP Copies")
+	}
+
+	// - Unchecked Users (QC Staff & Warehouse Staff) MUST NOT have access & MUST have 0 copies!
+	if ok, _ := wf.CanUserAccessSOP(qcStaff, sop.ID); ok {
+		t.Fatalf("STRICT ISOLATION VIOLATION: unchecked user (QC Staff) must NOT have access")
+	}
+	if ok, _ := wf.CanUserAccessSOP(whStaff, sop.ID); ok {
+		t.Fatalf("STRICT ISOLATION VIOLATION: unchecked user (Warehouse) must NOT have access")
+	}
+	whList, _ := wf.ListSOPsForUser(whStaff, "my_dept", "")
+	if len(whList) != 0 {
+		t.Fatalf("STRICT ISOLATION VIOLATION: unchecked user (Warehouse) must have 0 copies, got %d", len(whList))
+	}
+}

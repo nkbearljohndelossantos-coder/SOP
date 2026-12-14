@@ -1,0 +1,166 @@
+{{define "content"}}
+{{if not .User.HasSignature}}
+<div class="alert alert-danger" style="justify-content:space-between; align-items:center; flex-wrap:wrap;">
+  <div>
+    <strong>E-Signature Required:</strong>
+    Before uploading an SOP, you must configure your official E-Signature in your Profile so the System can automatically stamp it in the "Prepared By" signatory block.
+  </div>
+  <a href="/profile" class="btn btn-danger btn-sm">Setup E-Signature First</a>
+</div>
+{{end}}
+
+<!-- Prominent Official Layout Notice -->
+<div class="alert alert-warning" style="background: var(--gold-light); border: 1.5px solid var(--gold); color: var(--navy);">
+  <div>
+    <strong style="color: var(--gold-dark); font-size:15px;">&#9888; IMPORTANT NOTICE: Use Only the Official System SOP Layout</strong>
+    <div style="margin-top:4px; font-size:13.5px; color:var(--text);">
+      Before uploading, ensure your Microsoft Word (<code>.docx</code>) file is built from the <strong>Official NKB SOP Form</strong> downloaded from this System.
+      <strong>The System will automatically reject any other Word layout or custom format.</strong>
+    </div>
+  </div>
+</div>
+
+<!-- Step 1: Official Template Download Guide -->
+<div class="card" style="border-color: var(--gold-border); background: linear-gradient(180deg, #fffdf7 0%, #ffffff 100%);">
+  <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+    <div>
+      <span class="badge badge-gold" style="margin-bottom:6px;">OFFICIAL FORM ONLY</span>
+      <h3 style="margin:0 0 4px; font-size:16.5px;">Step 1: Download &amp; Use the Official NKB SOP Word Form (.docx)</h3>
+      <p style="margin:0; font-size:13.5px; color:var(--text-secondary);">
+        This System recognizes and accepts <strong>only the Official NKB SOP Form Template (.docx)</strong>.
+        Upon upload, your Word file is automatically converted into a <strong>PDF</strong> and stamped with your E-Signature, Full Name, and Position, along with the selected Approvers.
+      </p>
+    </div>
+    <a href="/template/download" class="btn btn-navy">Download Official NKB Form (.docx)</a>
+  </div>
+</div>
+
+<form method="POST" action="/sops/upload" enctype="multipart/form-data">
+  <!-- Step 2: Upload Word File & Metadata -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Step 2: Upload Filled Official NKB Word File (.docx) &amp; Details</h3>
+    </div>
+    <div class="card-body">
+      <div class="form-group">
+        <label class="form-label">Official NKB SOP Word File (.docx) *</label>
+        <div class="dropzone">
+          <input type="file" name="sop_file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required/>
+          <div class="dropzone-title">Tap or Drag &amp; Drop your Official NKB .docx file here</div>
+          <div class="dropzone-sub">Only the Official NKB SOP Layout (.docx) from this System is accepted &mdash; automatically converted to PDF</div>
+          <div class="dropzone-file">
+            <span>Selected file:</span>
+            <span class="dropzone-filename">No file selected yet</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="doc_no">Document No. *</label>
+          <input class="form-control" id="doc_no" name="doc_no" value="{{.Data.DefaultDoc}}" placeholder="e.g., SOP-QA-001" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="revision_no">Revision No. *</label>
+          <input class="form-control" id="revision_no" name="revision_no" value="00" placeholder="00" required/>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="title">SOP Title *</label>
+          <input class="form-control" id="title" name="title" placeholder="e.g., SUPPLIER QUALIFICATION AND EVALUATION PROCEDURE" required/>
+          <div class="form-hint">Displayed in bold uppercase inside the repeating NKB Header on every PDF page.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="supersedes">Supersedes</label>
+          <input class="form-control" id="supersedes" name="supersedes" value="nil" placeholder="nil or previous Document No."/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="effective_date">Effective Date *</label>
+          <input class="form-control" id="effective_date" name="effective_date" value="{{.Data.DefaultDate}}" placeholder="November 19, 2026" required/>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="reason_of_changes">Reason of Changes</label>
+          <input class="form-control" id="reason_of_changes" name="reason_of_changes" value="Initial issue" placeholder="Initial issue / Annual review / Process update"/>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: Reviewers / Approvers Checklist (Optional — Sign Before Final Approver) -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Step 3: Approver Checklist (Department Heads / Reviewers)</h3>
+        <div class="form-hint" style="margin:2px 0 0;">
+          Check the <strong>Approver(s) / Department Head(s)</strong> who will review and sign before the Final Approver (in check order #1, #2, #3...).
+          <strong>Checked Approvers and the Final Approver automatically receive a copy</strong> once approved &mdash; unchecked users will have <strong>no copy</strong>.
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="select-all-approvers" class="btn btn-outline btn-sm">Check All</button>
+        <button type="button" id="clear-all-approvers" class="btn btn-outline btn-sm">Clear</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <input type="hidden" name="approver_order" id="approver-order-input" value=""/>
+      <div class="checklist-grid">
+        {{range .Data.Approvers}}
+        <label class="check-card">
+          <input type="checkbox" class="approver-check" name="approver_ids" value="{{.ID}}"/>
+          <div>
+            <div class="check-card-title">{{.FullName}}</div>
+            <div class="check-card-sub">{{.Position}}</div>
+            <div class="check-card-sub">
+              {{if .HasSignature}}<span style="color:var(--success);font-weight:600;">&#10003; E-Sign Ready</span>{{else}}<span style="color:var(--text-muted);">No E-Sign yet</span>{{end}}
+            </div>
+          </div>
+          <span class="order-badge"></span>
+        </label>
+        {{end}}
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 4: Final Approver (Required — Select from Registered Users) -->
+  <div class="card" style="border-color: var(--gold-border);">
+    <div class="card-header" style="background: var(--gold-light);">
+      <div>
+        <h3 class="card-title" style="color: var(--gold-dark);">Step 4: Final Approver (Select from Users) *</h3>
+        <div class="form-hint" style="margin:2px 0 0;">
+          Select the <strong>Final Approver</strong> who grants final approval and E-Signature. The SOP becomes <strong>APPROVED</strong> (and printable) only after the Final Approver signs.
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="checklist-grid">
+        {{range .Data.AllUsers}}
+        {{if .IsActive}}
+        <label class="check-card final-approver-card">
+          <input type="radio" class="final-approver-radio" name="final_approver_id" value="{{.ID}}" required style="width:18px;height:18px;accent-color:var(--gold-dark);margin-top:2px;flex-shrink:0;cursor:pointer;"/>
+          <div>
+            <div class="check-card-title">{{.FullName}}</div>
+            <div class="check-card-sub">{{.Position}}</div>
+            <div class="check-card-sub">
+              {{if .HasSignature}}<span style="color:var(--success);font-weight:600;">&#10003; E-Sign Ready</span>{{else}}<span style="color:var(--text-muted);">No E-Sign yet</span>{{end}}
+            </div>
+          </div>
+          <span class="order-badge" style="background:var(--gold-dark);">FINAL</span>
+        </label>
+        {{end}}
+        {{end}}
+      </div>
+    </div>
+  </div>
+
+  <!-- Submit Bar -->
+  <div class="card">
+    <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+      <div style="font-size:13.5px; color:var(--text-secondary);">
+        Submitting as <strong>{{.User.FullName}}</strong> ({{.User.Position}}). Your profile E-Signature will be automatically stamped under <strong>Prepared By</strong>.
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg" {{if not .User.HasSignature}}disabled style="opacity:0.55;cursor:not-allowed;"{{end}}>
+        Upload Word, Convert to NKB PDF &amp; Route for Approval
+      </button>
+    </div>
+  </div>
+</form>
+{{end}}

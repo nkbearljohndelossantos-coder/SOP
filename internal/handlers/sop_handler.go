@@ -1,0 +1,394 @@
+package handlers
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"nkb-sop-system/internal/auth"
+	"nkb-sop-system/internal/docx"
+	"nkb-sop-system/internal/models"
+	"nkb-sop-system/internal/workflow"
+)
+
+func (a *App) HandleDownloadOfficialTemplate(w http.ResponseWriter, r *http.Request) {
+	data, err := docx.GenerateOfficialTemplate(a.LogoPNG, docx.TemplateDefaults{
+		Title:         "[ENTER SOP TITLE HERE]",
+		DocNo:         "SOP-",
+		RevisionNo:    "00",
+		Supersedes:    "nil",
+		EffectiveDate: time.Now().Format("January 2, 2006"),
+	})
+	if err != nil {
+		http.Error(w, "Failed to generate official NKB template", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+	w.Header().Set("Content-Disposition", `attachment; filename="NKB_Official_SOP_Form.docx"`)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	_, _ = w.Write(data)
+}
+
+func (a *App) HandleSOPList(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	tab := r.URL.Query().Get("tab")
+	if tab == "" {
+		tab = "my_dept"
+	}
+	if tab == "all_admin" && !u.IsAdmin() {
+		tab = "my_dept"
+	}
+	search := r.URL.Query().Get("q")
+
+	sops, err := a.Workflow.ListSOPsForUser(u, tab, search)
+	if err != nil {
+		a.setFlashError(w, err.Error())
+		sops = nil
+	}
+
+	activeNav := "sops"
+	if tab == "to_approve" {
+		activeNav = "approvals"
+	}
+
+	a.render(w, r, "sops.html", PageData{
+		Title:     "SOP Library & Tracking",
+		ActiveNav: activeNav,
+		Data: map[string]any{
+			"Tab":    tab,
+			"Search": search,
+			"SOPs":   sops,
+		},
+	})
+}
+
+func (a *App) HandleSOPUploadPage(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "sop_upload.html", PageData{
+		Title:     "Upload SOP (Official NKB Form)",
+		ActiveNav: "upload",
+		Data: map[string]any{
+			"Approvers":   a.ListApprovers(),
+			"AllUsers":    a.ListAllUsers(),
+			"DefaultDate": time.Now().Format("January 2, 2006"),
+			"DefaultDoc":  "SOP-",
+		},
+	})
+}
+
+func (a *App) HandleSOPUploadSubmit(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	if err := r.ParseMultipartForm(25 << 20); err != nil {
+		a.setFlashError(w, "File too large (maximum 25 MB).")
+		http.Redirect(w, r, "/sops/upload", http.StatusSeeOther)
+		return
+	}
+
+	file, hdr, err := r.FormFile("sop_file")
+	if err != nil {
+		a.setFlashError(w, "Please select an Official NKB Word (.docx) SOP file to upload.")
+		http.Redirect(w, r, "/sops/upload", http.StatusSeeOther)
+		return
+	}
+	defer file.Close()
+
+	if !strings.HasSuffix(strings.ToLower(hdr.Filename), ".docx") {
+		a.setFlashError(w, "Microsoft Word (.docx) files using the Official NKB SOP Form Template are required.")
+		http.Redirect(w, r, "/sops/upload", http.StatusSeeOther)
+		return
+	}
+
+	fileBytes, err := io.ReadAll(io.LimitReader(file, 25<<20))
+	if err != nil {
+		a.setFlashError(w, "Failed to read uploaded file.")
+		http.Redirect(w, r, "/sops/upload", http.StatusSeeOther)
+		return
+	}
+
+	// Support ordered approver IDs (comma-separated from UI order tracker, falling back to checkbox slice)
+	approverOrder := strings.TrimSpace(r.FormValue("approver_order"))
+	var approverIDs []int64
+	if approverOrder != "" {
+		approverIDs = parseInt64Slice(strings.Split(approverOrder, ","))
+	} else {
+		approverIDs = parseInt64Slice(r.Form["approver_ids"])
+	}
+
+	finalApproverID, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("final_approver_id")), 10, 64)
+
+	sop, err := a.Workflow.SubmitSOP(u, workflow.SubmitInput{
+		DocNo:           r.FormValue("doc_no"),
+		Title:           r.FormValue("title"),
+		RevisionNo:      r.FormValue("revision_no"),
+		Supersedes:      r.FormValue("supersedes"),
+		EffectiveDate:   r.FormValue("effective_date"),
+		ReasonOfChanges: r.FormValue("reason_of_changes"),
+		FileName:        hdr.Filename,
+		FileBytes:       fileBytes,
+		ApproverIDs:     approverIDs,
+		FinalApproverID: finalApproverID,
+		IPAddress:       auth.ClientIP(r),
+	})
+	if err != nil {
+		a.setFlashError(w, err.Error())
+		http.Redirect(w, r, "/sops/upload", http.StatusSeeOther)
+		return
+	}
+
+	a.setFlashSuccess(w, fmt.Sprintf("SOP %s uploaded, converted to Official NKB PDF with your E-Signature, and routed for Department Head approval!", sop.DocNo))
+	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sop.ID), http.StatusSeeOther)
+}
+
+func (a *App) HandleSOPDetail(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	allowed, err := a.Workflow.CanUserAccessSOP(u, sopID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !allowed {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Access Restricted — NKB SOP</title><link rel="stylesheet" href="/static/css/app.css"></head><body style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;"><div class="card" style="max-width:460px;width:100%;text-align:center;"><div class="card-body"><span class="badge badge-danger" style="margin-bottom:10px;">403 Access Restricted</span><h2 style="margin:6px 0 8px;">Access Denied — No Copy Available</h2><p style="color:#475569;font-size:14px;margin:0 0 18px;">This SOP was not distributed to your account. Only the Sender and selected Approvers have access to a copy in the System.</p><a href="/" class="btn btn-primary">Back to Dashboard</a></div></div></body></html>`))
+		return
+	}
+
+	sop, err := a.Workflow.GetSOPByID(sopID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	activeStep := a.Workflow.ActiveApprovalStep(sop)
+	canSignNow := activeStep != nil && activeStep.UserID == u.ID
+	canResubmit := sop.Status == models.SOPStatusReturned && (sop.CreatedBy == u.ID || u.IsAdmin())
+
+	isAcked := false
+	for _, ack := range sop.Acknowledgments {
+		if ack.UserID == u.ID {
+			isAcked = true
+			break
+		}
+	}
+
+	var selectedApproverIDs []int64
+	for _, ap := range sop.Approvals {
+		selectedApproverIDs = append(selectedApproverIDs, ap.UserID)
+	}
+	var selectedDeptIDs []int64
+	for _, d := range sop.TargetDepts {
+		selectedDeptIDs = append(selectedDeptIDs, d.ID)
+	}
+
+	a.render(w, r, "sop_detail.html", PageData{
+		Title:     sop.DocNo + " — " + sop.Title,
+		ActiveNav: "sops",
+		Data: map[string]any{
+			"SOP":                 sop,
+			"ActiveStep":          activeStep,
+			"CanSignNow":          canSignNow,
+			"CanResubmit":         canResubmit,
+			"IsAcknowledged":      isAcked,
+			"Approvers":           a.ListApprovers(),
+			"Departments":         a.ListDepartments(),
+			"SelectedApproverIDs": selectedApproverIDs,
+			"SelectedDeptIDs":     selectedDeptIDs,
+		},
+	})
+}
+
+func (a *App) HandleSOPViewPDF(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	// STRICT COPY ISOLATION CHECK
+	allowed, err := a.Workflow.CanUserAccessSOP(u, sopID)
+	if err != nil || !allowed {
+		http.Error(w, "403 Forbidden: Access denied — this SOP was not distributed to you.", http.StatusForbidden)
+		return
+	}
+
+	sop, err := a.Workflow.GetSOPByID(sopID)
+	if err != nil || sop.CurrentPDFPath == "" {
+		http.NotFound(w, r)
+		return
+	}
+
+	fullPath := filepath.Join(a.Cfg.PDFDir, filepath.Base(sop.CurrentPDFPath))
+	if _, err := os.Stat(fullPath); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	safeFilename := strings.ReplaceAll(sop.DocNo, " ", "_") + "_Rev" + sop.RevisionNo + ".pdf"
+	disp := "inline"
+	if r.URL.Query().Get("download") == "1" {
+		disp = "attachment"
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s"`, disp, safeFilename))
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeFile(w, r, fullPath)
+}
+
+func (a *App) HandleSOPDownloadDocx(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	sop, err := a.Workflow.GetSOPByID(sopID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if sop.CreatedBy != u.ID && !u.IsAdmin() {
+		http.Error(w, "403 Forbidden: Only the SOP sender or Admin can download the editable Word source file.", http.StatusForbidden)
+		return
+	}
+
+	fullPath := filepath.Join(a.Cfg.UploadDir, filepath.Base(sop.SourceFilePath))
+	if _, err := os.Stat(fullPath); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sop.SourceFileName))
+	http.ServeFile(w, r, fullPath)
+}
+
+func (a *App) HandleSOPApprove(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	_ = r.ParseForm()
+	remarks := r.FormValue("remarks")
+	pin := r.FormValue("signing_pin")
+
+	sop, err := a.Workflow.ApproveSOP(u, sopID, remarks, pin, auth.ClientIP(r))
+	if err != nil {
+		a.setFlashError(w, err.Error())
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+		return
+	}
+
+	if sop.Status == models.SOPStatusApproved {
+		a.setFlashSuccess(w, fmt.Sprintf("SOP %s APPROVED & E-Signed! Copies have been distributed exclusively to the selected users.", sop.DocNo))
+	} else {
+		a.setFlashSuccess(w, fmt.Sprintf("Your E-Signature has been stamped onto SOP %s and forwarded to the next Approver.", sop.DocNo))
+	}
+	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+}
+
+func (a *App) HandleSOPReturn(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	_ = r.ParseForm()
+	remarks := r.FormValue("remarks")
+
+	sop, err := a.Workflow.ReturnSOP(u, sopID, remarks, auth.ClientIP(r))
+	if err != nil {
+		a.setFlashError(w, err.Error())
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+		return
+	}
+
+	a.setFlashSuccess(w, fmt.Sprintf("SOP %s has been returned to %s for revision.", sop.DocNo, sop.CreatorName))
+	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+}
+
+func (a *App) HandleSOPResubmit(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := r.ParseMultipartForm(25 << 20); err != nil {
+		a.setFlashError(w, "File too large (max 25 MB).")
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+		return
+	}
+
+	file, hdr, err := r.FormFile("sop_file")
+	if err != nil {
+		a.setFlashError(w, "Please upload your revised Official NKB Word (.docx) file.")
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+		return
+	}
+	defer file.Close()
+
+	if !strings.HasSuffix(strings.ToLower(hdr.Filename), ".docx") {
+		a.setFlashError(w, "Only Official NKB Word (.docx) files are accepted.")
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+		return
+	}
+
+	fileBytes, err := io.ReadAll(io.LimitReader(file, 25<<20))
+	if err != nil {
+		a.setFlashError(w, "Failed to read revised file.")
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+		return
+	}
+
+	_, err = a.Workflow.ResubmitSOP(u, sopID, workflow.SubmitInput{
+		DocNo:           r.FormValue("doc_no"),
+		Title:           r.FormValue("title"),
+		RevisionNo:      r.FormValue("revision_no"),
+		Supersedes:      r.FormValue("supersedes"),
+		EffectiveDate:   r.FormValue("effective_date"),
+		ReasonOfChanges: r.FormValue("reason_of_changes"),
+		FileName:        hdr.Filename,
+		FileBytes:       fileBytes,
+		ApproverIDs:     parseInt64Slice(r.Form["approver_ids"]),
+		TargetUserIDs:   parseInt64Slice(r.Form["target_user_ids"]),
+		IPAddress:       auth.ClientIP(r),
+	})
+	if err != nil {
+		a.setFlashError(w, err.Error())
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+		return
+	}
+
+	a.setFlashSuccess(w, "Revised SOP re-submitted, converted to Official NKB PDF, and sent back to the Approver(s)!")
+	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+}
+
+func (a *App) HandleSOPAcknowledge(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := a.Workflow.AcknowledgeSOP(u, sopID, auth.ClientIP(r)); err != nil {
+		a.setFlashError(w, err.Error())
+	} else {
+		a.setFlashSuccess(w, "Thank you! Your Read & Acknowledge record has been logged.")
+	}
+	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+}

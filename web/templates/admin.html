@@ -1,0 +1,159 @@
+{{define "content"}}
+<div class="tabs">
+  <a href="/admin?tab=users" class="tab-item {{if eq .Data.Tab "users"}}active{{end}}">Users &amp; Approvers (Department Heads)</a>
+  <a href="/admin?tab=audit" class="tab-item {{if eq .Data.Tab "audit"}}active{{end}}">Audit Logs</a>
+</div>
+
+{{if eq .Data.Tab "users"}}
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Add New User / Department Head</h3>
+  </div>
+  <div class="card-body">
+    <form method="POST" action="/admin/users">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">Employee No. *</label>
+          <input class="form-control" name="employee_no" placeholder="NKB-0009" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Full Name *</label>
+          <input class="form-control" name="full_name" placeholder="Juan Dela Cruz" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email *</label>
+          <input class="form-control" type="email" name="email" placeholder="user@nkb.local" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Temporary Password *</label>
+          <input class="form-control" type="password" name="password" value="NKB@2026" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Position / Department Head Title *</label>
+          <input class="form-control" name="position" placeholder="e.g., QA Department Head / Production Head / Purchasing Specialist" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">System Role</label>
+          <select class="form-control" name="role">
+            <option value="dept_head">Department Head (Approver)</option>
+            <option value="staff">Staff / User</option>
+            <option value="admin">System Admin</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label class="check-card" style="width:100%;">
+            <input type="checkbox" name="is_approver" value="1" checked/>
+            <div>
+              <div class="check-card-title">Include in Approver Checklist</div>
+              <div class="check-card-sub">Show this user in the Approver (Department Head) checklist when uploading SOPs</div>
+            </div>
+          </label>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">Create User Account</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Registered Users ({{len .Data.Users}})</h3>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Position / Title</th>
+          <th>Role / Approver</th>
+          <th>E-Sign</th>
+          <th>Status</th>
+          <th>Quick Edit</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $u := .Data.Users}}
+        <tr>
+          <td>
+            <div style="font-weight:700;">{{$u.FullName}}</div>
+            <div style="font-size:12px; color:var(--text-muted);">{{$u.EmployeeNo}} &middot; {{$u.Email}}</div>
+          </td>
+          <td>{{$u.Position}}</td>
+          <td>
+            <span class="badge badge-gold">{{$u.RoleLabel}}</span>
+            {{if $u.IsApprover}}<span class="badge badge-info">Approver Checklist</span>{{end}}
+          </td>
+          <td>
+            {{if $u.HasSignature}}
+            <span class="badge badge-success">&#10003; Ready</span>
+            {{else}}
+            <span class="badge badge-muted">None</span>
+            {{end}}
+          </td>
+          <td>
+            {{if $u.IsActive}}<span class="badge badge-success">Active</span>{{else}}<span class="badge badge-danger">Disabled</span>{{end}}
+          </td>
+          <td>
+            <details>
+              <summary class="btn btn-outline btn-sm" style="display:inline-flex;">Edit</summary>
+              <form method="POST" action="/admin/users/{{$u.ID}}/update" style="margin-top:10px; min-width:250px; background:var(--surface-alt); padding:10px; border-radius:8px; border:1px solid var(--border);">
+                <div class="form-group" style="margin-bottom:8px;">
+                  <label class="form-label" style="font-size:12px;">Full Name</label>
+                  <input class="form-control" name="full_name" value="{{$u.FullName}}" required/>
+                </div>
+                <div class="form-group" style="margin-bottom:8px;">
+                  <label class="form-label" style="font-size:12px;">Position / Title</label>
+                  <input class="form-control" name="position" value="{{$u.Position}}" required/>
+                </div>
+                <div class="form-group" style="margin-bottom:8px;">
+                  <label class="form-label" style="font-size:12px;">Role</label>
+                  <select class="form-control" name="role">
+                    <option value="dept_head" {{if eq $u.Role "dept_head"}}selected{{end}}>Department Head</option>
+                    <option value="staff" {{if eq $u.Role "staff"}}selected{{end}}>Staff / User</option>
+                    <option value="admin" {{if eq $u.Role "admin"}}selected{{end}}>System Admin</option>
+                  </select>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px; font-size:12.5px;">
+                  <label><input type="checkbox" name="is_approver" value="1" {{if $u.IsApprover}}checked{{end}}/> In Approver Checklist</label>
+                  <label><input type="checkbox" name="is_active" value="1" {{if $u.IsActive}}checked{{end}}/> Account Active</label>
+                </div>
+                <div class="form-group" style="margin-bottom:8px;">
+                  <label class="form-label" style="font-size:12px;">Reset Password (optional)</label>
+                  <input class="form-control" type="password" name="reset_password" placeholder="Leave blank"/>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm btn-block">Save Changes</button>
+              </form>
+            </details>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{end}}
+
+{{if eq .Data.Tab "audit"}}
+<div class="card">
+  <div class="card-header"><h3 class="card-title">System Audit Trail (Latest 100 Events)</h3></div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Date &amp; Time</th><th>User</th><th>Action</th><th>SOP</th><th>Details</th></tr>
+      </thead>
+      <tbody>
+        {{range .Data.AuditLogs}}
+        <tr>
+          <td style="white-space:nowrap; font-size:12.5px;">{{formatDateTime .CreatedAt}}</td>
+          <td><strong>{{.UserName}}</strong></td>
+          <td><span class="badge badge-muted">{{.Action}}</span></td>
+          <td>{{if .SOPDocNo}}<span class="sop-docno">{{.SOPDocNo}}</span>{{else}}-{{end}}</td>
+          <td style="font-size:13px;">{{.Details}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{end}}
+{{end}}

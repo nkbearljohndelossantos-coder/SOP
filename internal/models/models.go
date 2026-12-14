@@ -1,0 +1,173 @@
+package models
+
+import "time"
+
+const (
+	RoleAdmin    = "admin"
+	RoleDeptHead = "dept_head"
+	RoleStaff    = "staff"
+)
+
+const (
+	SOPStatusPending  = "PENDING_APPROVAL"
+	SOPStatusReturned = "RETURNED"
+	SOPStatusApproved = "APPROVED"
+	SOPStatusSuperseded = "SUPERSEDED"
+)
+
+const (
+	ApprovalPending  = "PENDING"
+	ApprovalApproved = "APPROVED"
+	ApprovalReturned = "RETURNED"
+)
+
+type Department struct {
+	ID          int64     `json:"id"`
+	Code        string    `json:"code"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	UserCount   int       `json:"user_count,omitempty"`
+}
+
+type User struct {
+	ID             int64     `json:"id"`
+	EmployeeNo     string    `json:"employee_no"`
+	FullName       string    `json:"full_name"`
+	Email          string    `json:"email"`
+	PasswordHash   string    `json:"-"`
+	Position       string    `json:"position"`
+	DepartmentID   int64     `json:"department_id"`
+	DepartmentName string    `json:"department_name,omitempty"`
+	DepartmentCode string    `json:"department_code,omitempty"`
+	Role           string    `json:"role"` // admin, dept_head, staff
+	IsApprover     bool      `json:"is_approver"`
+	SignaturePath  string    `json:"signature_path"`
+	SigningPINHash string    `json:"-"`
+	IsActive       bool      `json:"is_active"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+func (u *User) HasSignature() bool {
+	return u != nil && u.SignaturePath != ""
+}
+
+func (u *User) HasSigningPIN() bool {
+	return u != nil && u.SigningPINHash != ""
+}
+
+func (u *User) IsAdmin() bool {
+	return u != nil && u.Role == RoleAdmin
+}
+
+func (u *User) RoleLabel() string {
+	switch u.Role {
+	case RoleAdmin:
+		return "System Admin"
+	case RoleDeptHead:
+		return "Department Head"
+	default:
+		return "Staff"
+	}
+}
+
+type SOP struct {
+	ID                  int64      `json:"id"`
+	DocNo               string     `json:"doc_no"`
+	Title               string     `json:"title"`
+	RevisionNo          string     `json:"revision_no"`
+	Supersedes          string     `json:"supersedes"`
+	IssueDate           string     `json:"issue_date"`
+	EffectiveDate       string     `json:"effective_date"`
+	ReasonOfChanges     string     `json:"reason_of_changes"`
+	SourceFileName      string     `json:"source_file_name"`
+	SourceFilePath      string     `json:"source_file_path"`
+	CurrentPDFPath      string     `json:"current_pdf_path"`
+	PDFSHA256           string     `json:"pdf_sha256"`
+	OwnerDepartmentID   int64      `json:"owner_department_id"`
+	OwnerDepartmentName string     `json:"owner_department_name,omitempty"`
+	CreatedBy           int64      `json:"created_by"`
+	CreatorName         string     `json:"creator_name,omitempty"`
+	CreatorPosition     string     `json:"creator_position,omitempty"`
+	CreatorDeptName     string     `json:"creator_dept_name,omitempty"`
+	CreatorSignPath     string     `json:"creator_sign_path,omitempty"`
+	SubmittedAt         time.Time  `json:"submitted_at"`
+	Status              string     `json:"status"`
+	ReturnRemarks       string     `json:"return_remarks"`
+	ReturnedByName      string     `json:"returned_by_name,omitempty"`
+	ApprovedAt          *time.Time `json:"approved_at,omitempty"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+
+	// Hydrated relations
+	Approvals       []SOPApproval       `json:"approvals,omitempty"`
+	TargetDepts     []Department        `json:"target_depts,omitempty"`
+	TargetUsers     []User              `json:"target_users,omitempty"`
+	Acknowledgments []SOPAcknowledgment `json:"acknowledgments,omitempty"`
+	SignedCount     int                 `json:"signed_count,omitempty"`
+	TotalApprovers  int                 `json:"total_approvers,omitempty"`
+	IsAcknowledged  bool                `json:"is_acknowledged,omitempty"`
+}
+
+func (s *SOP) StatusLabel() string {
+	switch s.Status {
+	case SOPStatusPending:
+		return "Pending Approval"
+	case SOPStatusReturned:
+		return "Returned for Revision"
+	case SOPStatusApproved:
+		return "Approved"
+	case SOPStatusSuperseded:
+		return "Superseded"
+	default:
+		return s.Status
+	}
+}
+
+type SOPApproval struct {
+	ID                     int64      `json:"id"`
+	SOPID                  int64      `json:"sop_id"`
+	StepOrder              int        `json:"step_order"`
+	RoleLabel              string     `json:"role_label"` // e.g., "Approved By" / "Department Head Approval"
+	UserID                 int64      `json:"user_id"`
+	SignerName             string     `json:"signer_name"`
+	SignerPosition         string     `json:"signer_position"`
+	SignerDepartment       string     `json:"signer_department"`
+	SignaturePathSnapshot  string     `json:"signature_path_snapshot"`
+	Status                 string     `json:"status"` // PENDING, APPROVED, RETURNED
+	Remarks                string     `json:"remarks"`
+	ActedAt                *time.Time `json:"acted_at,omitempty"`
+}
+
+type SOPAcknowledgment struct {
+	ID             int64     `json:"id"`
+	SOPID          int64     `json:"sop_id"`
+	UserID         int64     `json:"user_id"`
+	UserName       string    `json:"user_name"`
+	UserPosition   string    `json:"user_position"`
+	DepartmentName string    `json:"department_name"`
+	AcknowledgedAt time.Time `json:"acknowledged_at"`
+}
+
+type Notification struct {
+	ID        int64     `json:"id"`
+	UserID    int64     `json:"user_id"`
+	SOPID     *int64    `json:"sop_id,omitempty"`
+	Title     string    `json:"title"`
+	Message   string    `json:"message"`
+	Kind      string    `json:"kind"` // info, success, warning, danger
+	IsRead    bool      `json:"is_read"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type AuditLog struct {
+	ID        int64     `json:"id"`
+	UserID    *int64    `json:"user_id,omitempty"`
+	UserName  string    `json:"user_name"`
+	SOPID     *int64    `json:"sop_id,omitempty"`
+	SOPDocNo  string    `json:"sop_doc_no"`
+	Action    string    `json:"action"`
+	Details   string    `json:"details"`
+	IPAddress string    `json:"ip_address"`
+	CreatedAt time.Time `json:"created_at"`
+}

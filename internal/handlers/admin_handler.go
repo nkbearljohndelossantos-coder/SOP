@@ -1,0 +1,196 @@
+package handlers
+
+import (
+	"database/sql"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"nkb-sop-system/internal/auth"
+	"nkb-sop-system/internal/models"
+)
+
+func (a *App) HandleAdminPage(w http.ResponseWriter, r *http.Request) {
+	tab := r.URL.Query().Get("tab")
+	if tab == "" {
+		tab = "users"
+	}
+
+	var logs []models.AuditLog
+	if tab == "audit" {
+		logs = a.listAuditLogs(100)
+	}
+
+	a.render(w, r, "admin.html", PageData{
+		Title:     "System Administration",
+		ActiveNav: "admin",
+		Data: map[string]any{
+			"Tab":         tab,
+			"Users":       a.ListAllUsers(),
+			"Departments": a.ListDepartments(),
+			"AuditLogs":   logs,
+		},
+	})
+}
+
+func (a *App) HandleAdminCreateDepartment(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	_ = r.ParseForm()
+	code := strings.ToUpper(strings.TrimSpace(r.FormValue("code")))
+	name := strings.TrimSpace(r.FormValue("name"))
+	desc := strings.TrimSpace(r.FormValue("description"))
+
+	if code == "" || name == "" {
+		a.setFlashError(w, "Department Code and Name are required.")
+		http.Redirect(w, r, "/admin?tab=departments", http.StatusSeeOther)
+		return
+	}
+
+	_, err := a.DB.Exec(`INSERT INTO departments (code, name, description, created_at) VALUES (?, ?, ?, ?)`, code, name, desc, time.Now())
+	if err != nil {
+		a.setFlashError(w, "Could not add department (code or name may already exist).")
+		http.Redirect(w, r, "/admin?tab=departments", http.StatusSeeOther)
+		return
+	}
+
+	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'DEPT_CREATED', ?, ?)`,
+		u.ID, u.FullName, "Created department "+code+" - "+name, auth.ClientIP(r))
+
+	a.setFlashSuccess(w, "Department "+name+" added successfully.")
+	http.Redirect(w, r, "/admin?tab=departments", http.StatusSeeOther)
+}
+
+func (a *App) HandleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
+	admin := auth.CurrentUser(r)
+	_ = r.ParseForm()
+
+	empNo := strings.ToUpper(strings.TrimSpace(r.FormValue("employee_no")))
+	fullName := strings.TrimSpace(r.FormValue("full_name"))
+	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
+	password := r.FormValue("password")
+	position := strings.TrimSpace(r.FormValue("position"))
+	deptID, _ := strconv.ParseInt(r.FormValue("department_id"), 10, 64)
+	if deptID <= 0 {
+		_ = a.DB.QueryRow(`SELECT id FROM departments ORDER BY id ASC LIMIT 1`).Scan(&deptID)
+	}
+	role := r.FormValue("role")
+	isApprover := 0
+	if r.FormValue("is_approver") == "1" || role == models.RoleDeptHead {
+		isApprover = 1
+	}
+
+	if empNo == "" || fullName == "" || email == "" || password == "" || position == "" {
+		a.setFlashError(w, "All required fields must be filled out.")
+		http.Redirect(w, r, "/admin?tab=users", http.StatusSeeOther)
+		return
+	}
+	if role != models.RoleAdmin && role != models.RoleDeptHead && role != models.RoleStaff {
+		role = models.RoleStaff
+	}
+
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		a.setFlashError(w, "Failed to hash password.")
+		http.Redirect(w, r, "/admin?tab=users", http.StatusSeeOther)
+		return
+	}
+
+	_, err = a.DB.Exec(`
+		INSERT INTO users (employee_no, full_name, email, password_hash, position, department_id, role, is_approver, is_active, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+	`, empNo, fullName, email, hash, position, deptID, role, isApprover, time.Now())
+	if err != nil {
+		a.setFlashError(w, "Could not create user (Employee No. or Email already exists).")
+		http.Redirect(w, r, "/admin?tab=users", http.StatusSeeOther)
+		return
+	}
+
+	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'USER_CREATED', ?, ?)`,
+		admin.ID, admin.FullName, "Created user "+fullName+" ("+position+")", auth.ClientIP(r))
+
+	a.setFlashSuccess(w, "User "+fullName+" created successfully.")
+	http.Redirect(w, r, "/admin?tab=users", http.StatusSeeOther)
+}
+
+func (a *App) HandleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
+	admin := auth.CurrentUser(r)
+	userID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	_ = r.ParseForm()
+
+	fullName := strings.TrimSpace(r.FormValue("full_name"))
+	position := strings.TrimSpace(r.FormValue("position"))
+	role := r.FormValue("role")
+	isApprover := 0
+	if r.FormValue("is_approver") == "1" || role == models.RoleDeptHead {
+		isApprover = 1
+	}
+	isActive := 0
+	if r.FormValue("is_active") == "1" {
+		isActive = 1
+	}
+	resetPass := r.FormValue("reset_password")
+
+	if fullName == "" || position == "" {
+		a.setFlashError(w, "Name and Position are required.")
+		http.Redirect(w, r, "/admin?tab=users", http.StatusSeeOther)
+		return
+	}
+
+	_, err = a.DB.Exec(`
+		UPDATE users SET full_name = ?, position = ?, role = ?, is_approver = ?, is_active = ?
+		WHERE id = ?
+	`, fullName, position, role, isApprover, isActive, userID)
+	if err != nil {
+		a.setFlashError(w, "Failed to update user.")
+		http.Redirect(w, r, "/admin?tab=users", http.StatusSeeOther)
+		return
+	}
+
+	if resetPass != "" && len(resetPass) >= 6 {
+		if hash, err := auth.HashPassword(resetPass); err == nil {
+			_, _ = a.DB.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, hash, userID)
+		}
+	}
+
+	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'USER_UPDATED', ?, ?)`,
+		admin.ID, admin.FullName, "Updated user "+fullName+" ("+position+")", auth.ClientIP(r))
+
+	a.setFlashSuccess(w, "User "+fullName+" updated.")
+	http.Redirect(w, r, "/admin?tab=users", http.StatusSeeOther)
+}
+
+func (a *App) listAuditLogs(limit int) []models.AuditLog {
+	rows, err := a.DB.Query(`
+		SELECT id, user_id, user_name, sop_id, sop_doc_no, action, details, ip_address, created_at
+		FROM audit_logs
+		ORDER BY created_at DESC
+		LIMIT ?
+	`, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var out []models.AuditLog
+	for rows.Next() {
+		var l models.AuditLog
+		var uid, sid sql.NullInt64
+		if err := rows.Scan(&l.ID, &uid, &l.UserName, &sid, &l.SOPDocNo, &l.Action, &l.Details, &l.IPAddress, &l.CreatedAt); err == nil {
+			if uid.Valid {
+				v := uid.Int64
+				l.UserID = &v
+			}
+			if sid.Valid {
+				v := sid.Int64
+				l.SOPID = &v
+			}
+			out = append(out, l)
+		}
+	}
+	return out
+}
