@@ -107,6 +107,24 @@ function initSignaturePad() {
   }
   if (lockForm) {
     lockForm.addEventListener('submit', (e) => {
+      // Check password match on registration form before locking/submitting
+      const pw = document.getElementById('password');
+      const cpw = document.getElementById('confirm_password');
+      if (pw && cpw) {
+        if (pw.value.length < 6) {
+          e.preventDefault();
+          alert('Password must be at least 6 characters.');
+          pw.focus();
+          return;
+        }
+        if (pw.value !== cpw.value) {
+          e.preventDefault();
+          alert('Password and Confirm Password do not match.');
+          cpw.focus();
+          return;
+        }
+      }
+
       const hasExisting = lockForm.dataset.hasSig === 'true';
       const hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
       const hasDrawn = strokes.length > 0;
@@ -377,9 +395,64 @@ function printSOPPDF(pdfURL) {
   document.body.appendChild(frame);
 }
 
+// =========================================================================
+// Registration Form Live Preview & Password Match Helper
+// =========================================================================
+function initRegisterHelpers() {
+  const pw = document.getElementById('password');
+  const cpw = document.getElementById('confirm_password');
+  const toggle = document.getElementById('toggle-reg-password');
+  const status = document.getElementById('password-match-status');
+
+  if (toggle && pw && cpw) {
+    toggle.addEventListener('change', () => {
+      const t = toggle.checked ? 'text' : 'password';
+      pw.type = t;
+      cpw.type = t;
+    });
+  }
+
+  function updateMatch() {
+    if (!pw || !cpw || !status) return;
+    if (!cpw.value) {
+      status.textContent = '';
+      return;
+    }
+    if (pw.value === cpw.value) {
+      status.textContent = '✓ Passwords match';
+      status.style.color = 'var(--success)';
+    } else {
+      status.textContent = '✗ Passwords do not match';
+      status.style.color = 'var(--danger)';
+    }
+  }
+  if (pw && cpw) {
+    pw.addEventListener('input', updateMatch);
+    cpw.addEventListener('input', updateMatch);
+  }
+
+  const empIn = document.getElementById('employee_no');
+  const nameIn = document.getElementById('full_name');
+  const posIn = document.getElementById('position');
+  const prevEmp = document.getElementById('live-prev-emp');
+  const prevName = document.getElementById('live-prev-name');
+  const prevPos = document.getElementById('live-prev-pos');
+
+  if (empIn && prevEmp) {
+    empIn.addEventListener('input', () => { prevEmp.textContent = empIn.value.trim() || 'Employee No.'; });
+  }
+  if (nameIn && prevName) {
+    nameIn.addEventListener('input', () => { prevName.textContent = nameIn.value.trim() || 'Your Full Name'; });
+  }
+  if (posIn && prevPos) {
+    posIn.addEventListener('input', () => { prevPos.textContent = posIn.value.trim() || 'Your Position'; });
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initSignaturePad();
   initChecklists();
   initDropzones();
   initPDFViewer();
+  initRegisterHelpers();
 });
