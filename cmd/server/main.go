@@ -16,6 +16,7 @@ import (
 	"nkb-sop-system/internal/db"
 	"nkb-sop-system/internal/handlers"
 	"nkb-sop-system/internal/pdfengine"
+	"nkb-sop-system/internal/signature"
 	"nkb-sop-system/internal/workflow"
 	"nkb-sop-system/web"
 )
@@ -36,6 +37,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("read embedded NKB logo: %v", err)
 	}
+
+	// Ensure all existing signature PNGs are converted to Official Blue Ink
+	signature.NormalizeDirToBlueInk(cfg.SignDir)
 
 	authSvc := auth.NewService(conn, cfg.SecureCookie)
 	pdfRenderer := pdfengine.NewRenderer(cfg.BrowserPath, cfg.SignDir, logoPNG)

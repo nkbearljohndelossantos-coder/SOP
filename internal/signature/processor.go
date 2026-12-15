@@ -22,6 +22,87 @@ var (
 	ErrInvalidImage   = errors.New("unsupported image format; please upload PNG or JPG")
 )
 
+// Official NKB Royal Blue Pen Ink (#1442A8)
+const (
+	blueInkR = 20.0
+	blueInkG = 66.0
+	blueInkB = 168.0
+)
+
+func toOfficialBlueInk(c color.NRGBA) color.NRGBA {
+	if c.A == 0 {
+		return color.NRGBA{}
+	}
+	// Preserve subtle natural stroke lightness variation while enforcing rich Royal Blue ink
+	lum := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
+	tint := 0.0
+	if lum > 80 {
+		tint = math.Min(0.28, (lum-80.0)/500.0)
+	}
+	r := blueInkR + (255.0-blueInkR)*tint
+	g := blueInkG + (255.0-blueInkG)*tint
+	b := blueInkB + (255.0-blueInkB)*tint
+	return color.NRGBA{
+		R: uint8(clampInt(int(math.Round(r)), 0, 255)),
+		G: uint8(clampInt(int(math.Round(g)), 0, 255)),
+		B: uint8(clampInt(int(math.Round(b)), 0, 255)),
+		A: c.A,
+	}
+}
+
+// NormalizeDirToBlueInk converts any existing non-blue signature PNGs in signDir to Official Blue Ink in-place.
+func NormalizeDirToBlueInk(signDir string) {
+	entries, err := os.ReadDir(signDir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".png") {
+			continue
+		}
+		full := filepath.Join(signDir, e.Name())
+		raw, err := os.ReadFile(full)
+		if err != nil {
+			continue
+		}
+		img, err := png.Decode(bytes.NewReader(raw))
+		if err != nil {
+			continue
+		}
+		b := img.Bounds()
+		var sumR, sumB float64
+		var count int
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+				if c.A > 40 {
+					sumR += float64(c.R)
+					sumB += float64(c.B)
+					count++
+				}
+			}
+		}
+		if count == 0 {
+			continue
+		}
+		// Skip if already clearly blue ink
+		if (sumB/float64(count))-(sumR/float64(count)) > 90 {
+			continue
+		}
+		dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+				dst.SetNRGBA(x-b.Min.X, y-b.Min.Y, toOfficialBlueInk(c))
+			}
+		}
+		var out bytes.Buffer
+		if err := png.Encode(&out, dst); err == nil {
+			_ = os.WriteFile(full, out.Bytes(), 0o644)
+		}
+	}
+}
+
 // ProcessCanvasDataURL decodes a base64 PNG data URL from the HTML5 signature pad,
 // trims empty margins, normalizes size, and writes a clean transparent PNG.
 func ProcessCanvasDataURL(dataURL, destDir string, userID int64) (string, error) {
@@ -108,19 +189,18 @@ func toCleanNRGBA(src image.Image, stripWhiteBg bool) *image.NRGBA {
 			if stripWhiteBg {
 				// Perceived luminance (0..255)
 				lum := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
-				// Smoothly remove white/off-white paper background (>210 becomes transparent)
+				// Smoothly remove white/off-white paper background (>215 becomes transparent)
 				if lum >= 215 {
 					c.A = 0
 				} else if lum >= 165 {
 					// Anti-aliased smooth feathering for crisp edges
 					alphaFactor := (215.0 - lum) / 50.0
 					c.A = uint8(math.Round(float64(c.A) * alphaFactor))
-				} else {
-					// Deepen ink slightly for crisp printing on white SOP forms
-					c.R = uint8(math.Max(0, float64(c.R)*0.85))
-					c.G = uint8(math.Max(0, float64(c.G)*0.85))
-					c.B = uint8(math.Max(0, float64(c.B)*0.85))
 				}
+			}
+			// Always enforce Official Blue Ink on every visible signature pixel (black/gray/any upload -> Blue!)
+			if c.A > 0 {
+				c = toOfficialBlueInk(c)
 			}
 			dst.SetNRGBA(x-b.Min.X, y-b.Min.Y, c)
 		}

@@ -26,7 +26,7 @@ function initSignaturePad() {
   let strokes = [];
   let currentStroke = [];
   let drawing = false;
-  let inkColor = '#0f172a';
+  let inkColor = '#1442a8'; // Official NKB Royal Blue Ink
 
   function resizeCanvas() {
     const ratio = Math.max(window.devicePixelRatio || 1, 1);

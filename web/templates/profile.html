@@ -84,10 +84,7 @@
             <div class="sig-guide-label">Sign above this line</div>
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; margin-bottom:16px;">
-            <select id="esign-color" class="form-control" style="height:36px; min-height:36px; padding:0 10px; width:auto; font-size:13px;">
-              <option value="#0f172a">Black Ink</option>
-              <option value="#1d4ed8">Blue Ink</option>
-            </select>
+            <span class="badge badge-info">&#9998; Official Blue Ink</span>
             <button type="button" id="esign-undo" class="btn btn-outline btn-sm">Undo</button>
             <button type="button" id="esign-clear" class="btn btn-outline btn-sm">Clear</button>
             <button type="submit" class="btn btn-primary btn-sm" style="margin-left:auto;">Save Drawn E-Signature</button>
@@ -98,7 +95,7 @@
       <div style="border-top:1px solid var(--border); padding-top:14px;">
         <h4 style="margin:0 0 6px; font-size:14.5px;">Option B: Upload New E-Signature Image (PNG / JPG)</h4>
         <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-secondary);">
-          White paper backgrounds are automatically removed to produce a clean transparent PNG signature.
+          White paper backgrounds are automatically removed and black/gray ink is automatically converted to <strong>Official Blue Ink</strong>.
         </p>
         <form method="POST" action="/profile/signature/upload" enctype="multipart/form-data">
           <div class="dropzone" style="padding:14px; margin-bottom:10px;">
@@ -260,10 +257,7 @@
           <div class="sig-guide-label">Sign above this line</div>
         </div>
         <div style="display:flex; gap:6px; align-items:center; margin-top:8px; margin-bottom:18px;">
-          <select id="esign-color" class="form-control" style="min-height:34px; padding:4px 8px; width:auto; font-size:13px;">
-            <option value="#0f172a">Black Ink</option>
-            <option value="#1d4ed8">Blue Ink</option>
-          </select>
+          <span class="badge badge-info">&#9998; Official Blue Ink</span>
           <button type="button" id="esign-undo" class="btn btn-outline btn-sm">Undo</button>
           <button type="button" id="esign-clear" class="btn btn-outline btn-sm">Clear</button>
         </div>
@@ -271,7 +265,7 @@
         <div style="border-top:1px solid var(--border); padding-top:14px;">
           <h4 style="margin:0 0 6px; font-size:14.5px;">Option B: Or Upload E-Signature Image (PNG / JPG)</h4>
           <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-secondary);">
-            White paper backgrounds are automatically removed to produce a clean transparent PNG signature.
+            White paper backgrounds are automatically removed and black/gray ink is automatically converted to <strong>Official Blue Ink</strong>.
           </p>
           <div class="dropzone" style="padding:14px;">
             <input type="file" id="signature-file-input" name="signature_file" accept="image/png,image/jpeg"/>
