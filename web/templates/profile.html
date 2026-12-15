@@ -32,11 +32,18 @@
 
 {{if .User.ProfileLocked}}
 <!-- LOCKED STATE: Read-Only Verified Profile & E-Signature -->
-<div class="alert alert-success" style="align-items:center;">
+<div class="alert alert-success" style="align-items:center; justify-content:space-between; flex-wrap:wrap;">
   <div>
     <strong>&#128274; Profile &amp; E-Signature Permanently Locked:</strong>
     Your Employee Number, Full Name, Position, and official E-Signature have been saved and locked for SOP audit integrity. If any correction is required, please contact your System Administrator.
   </div>
+  {{if .User.IsAdmin}}
+  <form method="POST" action="/admin/users/{{.User.ID}}/toggle-lock" style="display:inline;">
+    <input type="hidden" name="action" value="unlock"/>
+    <input type="hidden" name="redirect" value="/profile"/>
+    <button type="submit" class="btn btn-primary btn-sm">&#128275; Admin: Unlock My Profile</button>
+  </form>
+  {{end}}
 </div>
 
 <div class="grid-2">

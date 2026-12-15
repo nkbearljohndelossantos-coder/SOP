@@ -172,6 +172,56 @@ func (a *App) HandleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin?tab=users", http.StatusSeeOther)
 }
 
+// HandleAdminToggleProfileLock gives System Admin 1-click Unlock / Lock control over any user's Profile & E-Signature.
+func (a *App) HandleAdminToggleProfileLock(w http.ResponseWriter, r *http.Request) {
+	admin := auth.CurrentUser(r)
+	userID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	_ = r.ParseForm()
+	action := strings.ToLower(strings.TrimSpace(r.FormValue("action")))
+	redir := strings.TrimSpace(r.FormValue("redirect"))
+	if redir == "" || !strings.HasPrefix(redir, "/") {
+		redir = "/admin?tab=users"
+	}
+
+	var targetName string
+	if err := a.DB.QueryRow(`SELECT full_name FROM users WHERE id = ?`, userID).Scan(&targetName); err != nil {
+		a.setFlashError(w, "User not found.")
+		http.Redirect(w, r, redir, http.StatusSeeOther)
+		return
+	}
+	targetName = models.FormatProperName(targetName)
+
+	if action == "lock" {
+		if _, err := a.DB.Exec(`UPDATE users SET profile_locked = 1 WHERE id = ?`, userID); err != nil {
+			a.setFlashError(w, "Failed to lock user profile.")
+			http.Redirect(w, r, redir, http.StatusSeeOther)
+			return
+		}
+		_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'PROFILE_LOCKED_BY_ADMIN', ?, ?)`,
+			admin.ID, admin.FullName, "Locked profile & E-Sign for "+targetName, auth.ClientIP(r))
+		a.setFlashSuccess(w, targetName+"'s profile and E-Signature are now locked.")
+	} else {
+		if _, err := a.DB.Exec(`UPDATE users SET profile_locked = 0 WHERE id = ?`, userID); err != nil {
+			a.setFlashError(w, "Failed to unlock user profile.")
+			http.Redirect(w, r, redir, http.StatusSeeOther)
+			return
+		}
+		_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'PROFILE_UNLOCKED_BY_ADMIN', ?, ?)`,
+			admin.ID, admin.FullName, "Unlocked profile & E-Sign for "+targetName, auth.ClientIP(r))
+		_, _ = a.DB.Exec(`
+			INSERT INTO notifications (user_id, sop_id, title, message, kind, is_read, created_at)
+			VALUES (?, NULL, 'Profile Unlocked for Editing', ?, 'info', 0, ?)
+		`, userID, "System Admin ("+admin.FullName+") has unlocked your Profile & E-Signature. Go to Profile & E-Sign to update your details and save again.", time.Now())
+		a.setFlashSuccess(w, targetName+"'s profile has been unlocked! They can now edit their Employee No., Name, Position, Email, and E-Signature.")
+	}
+
+	http.Redirect(w, r, redir, http.StatusSeeOther)
+}
+
 func (a *App) listAuditLogs(limit int) []models.AuditLog {
 	rows, err := a.DB.Query(`
 		SELECT id, user_id, user_name, sop_id, sop_doc_no, action, details, ip_address, created_at

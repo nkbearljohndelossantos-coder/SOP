@@ -190,9 +190,21 @@
             {{if $u.ProfileLocked}}<span class="badge badge-muted">&#128274; Locked</span>{{else}}<span class="badge badge-warning">Editable</span>{{end}}
           </td>
           <td>
-            <details>
-              <summary class="btn btn-outline btn-sm" style="display:inline-flex;">Edit</summary>
-              <form method="POST" action="/admin/users/{{$u.ID}}/update" style="margin-top:10px; min-width:250px; background:var(--surface-alt); padding:10px; border-radius:8px; border:1px solid var(--border);">
+            <div style="display:flex; align-items:flex-start; gap:6px; flex-wrap:wrap;">
+              {{if $u.ProfileLocked}}
+              <form method="POST" action="/admin/users/{{$u.ID}}/toggle-lock" style="display:inline;" onsubmit="return confirm('Unlock profile editing and E-Signature for {{$u.FullName}}?');">
+                <input type="hidden" name="action" value="unlock"/>
+                <button type="submit" class="btn btn-primary btn-sm">&#128275; Unlock Profile</button>
+              </form>
+              {{else}}
+              <form method="POST" action="/admin/users/{{$u.ID}}/toggle-lock" style="display:inline;">
+                <input type="hidden" name="action" value="lock"/>
+                <button type="submit" class="btn btn-outline btn-sm">&#128274; Lock Profile</button>
+              </form>
+              {{end}}
+              <details>
+                <summary class="btn btn-outline btn-sm" style="display:inline-flex;">Edit</summary>
+                <form method="POST" action="/admin/users/{{$u.ID}}/update" style="margin-top:10px; min-width:250px; background:var(--surface-alt); padding:10px; border-radius:8px; border:1px solid var(--border);">
                 <div class="form-group" style="margin-bottom:8px;">
                   <label class="form-label" style="font-size:12px;">Employee Number</label>
                   <input class="form-control" name="employee_no" value="{{$u.EmployeeNo}}" required/>
@@ -226,9 +238,10 @@
                   <label class="form-label" style="font-size:12px;">Reset Password (optional)</label>
                   <input class="form-control" type="password" name="reset_password" placeholder="Leave blank"/>
                 </div>
-                <button type="submit" class="btn btn-primary btn-sm btn-block">Save Changes</button>
-              </form>
-            </details>
+                  <button type="submit" class="btn btn-primary btn-sm btn-block">Save Changes</button>
+                </form>
+              </details>
+            </div>
           </td>
         </tr>
         {{end}}

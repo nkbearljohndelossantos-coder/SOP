@@ -140,6 +140,51 @@ func TestProfileOneTimeSaveAndLock(t *testing.T) {
 		t.Fatalf("LOCK VIOLATION: locked profile or E-Sign was modified! got emp=%s email=%s name=%s sig=%s",
 			afterSecond.EmployeeNo, afterSecond.Email, afterSecond.FullName, afterSecond.SignaturePath)
 	}
+
+	// 3. System Admin unlocks the user's profile via 1-click toggle-lock -> User CAN edit again!
+	admin, err := authSvc.GetUserByEmail("admin@nkb.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlockForm := url.Values{}
+	unlockForm.Set("action", "unlock")
+	unlockReq := httptest.NewRequest(http.MethodPost, "/admin/users/2/toggle-lock", strings.NewReader(unlockForm.Encode()))
+	unlockReq.SetPathValue("id", "2")
+	unlockReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	unlockReq = unlockReq.WithContext(auth.WithUser(unlockReq.Context(), admin))
+	unlockRec := httptest.NewRecorder()
+	app.HandleAdminToggleProfileLock(unlockRec, unlockReq)
+
+	unlocked, err := authSvc.GetUserByID(user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unlocked.ProfileLocked {
+		t.Fatalf("expected user profile to be UNLOCKED after Admin unlock")
+	}
+
+	// User edits & saves again -> succeeds and re-locks!
+	var body3 bytes.Buffer
+	mw3 := multipart.NewWriter(&body3)
+	_ = mw3.WriteField("employee_no", "NKB-9902")
+	_ = mw3.WriteField("email", "carlo.updated@nkbmanufacturing.com")
+	_ = mw3.WriteField("full_name", "Carlo M. Mendoza")
+	_ = mw3.WriteField("position", "Purchasing Manager")
+	_ = mw3.Close()
+
+	req3 := httptest.NewRequest(http.MethodPost, "/profile/save", &body3)
+	req3.Header.Set("Content-Type", mw3.FormDataContentType())
+	req3 = req3.WithContext(auth.WithUser(req3.Context(), unlocked))
+	app.HandleProfileSaveAndLock(httptest.NewRecorder(), req3)
+
+	relocked, err := authSvc.GetUserByID(user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !relocked.ProfileLocked || relocked.EmployeeNo != "NKB-9902" || relocked.Position != "Purchasing Manager" {
+		t.Fatalf("expected unlocked user edit to save and re-lock, got locked=%v emp=%s pos=%s",
+			relocked.ProfileLocked, relocked.EmployeeNo, relocked.Position)
+	}
 }
 
 func TestAdminInviteRegistrationFlow(t *testing.T) {
