@@ -19,6 +19,7 @@ function initSignaturePad() {
   const clearBtn = document.getElementById('esign-clear');
   const undoBtn = document.getElementById('esign-undo');
   const lockForm = document.getElementById('profile-lock-form');
+  const drawForm = document.getElementById('esign-draw-form');
   const fileInput = document.getElementById('signature-file-input');
   const colorSelect = document.getElementById('esign-color');
 
@@ -142,11 +143,21 @@ function initSignaturePad() {
       }
 
       const ok = window.confirm(
-        'Once saved, your Employee Number, Full Name, Position, Email, and E-Signature will be permanently locked and can no longer be edited. Continue?'
+        'Once saved, your Employee Number, Full Name, Position, and Email will be locked (Admin can unlock anytime). Your E-Signature can still be updated anytime. Continue?'
       );
       if (!ok) {
         e.preventDefault();
       }
+    });
+  }
+  if (drawForm) {
+    drawForm.addEventListener('submit', (e) => {
+      if (strokes.length === 0) {
+        e.preventDefault();
+        alert('Please draw your signature on the pad first before saving.');
+        return;
+      }
+      hiddenInput.value = canvas.toDataURL('image/png');
     });
   }
 

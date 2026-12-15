@@ -146,6 +146,18 @@
       </div>
     </header>
 
+    {{if .MarqueeActive}}
+    <div class="marquee-bar marquee-{{.MarqueeStyle}}" role="region" aria-label="Company Announcement" style="--marquee-dur: {{.MarqueeDuration}};">
+      <div class="marquee-badge">&#128226; ANNOUNCEMENT</div>
+      <div class="marquee-viewport">
+        <div class="marquee-track">
+          <span class="marquee-copy">{{.MarqueeText}}</span>
+          <span class="marquee-copy" aria-hidden="true">{{.MarqueeText}}</span>
+        </div>
+      </div>
+    </div>
+    {{end}}
+
     <main class="content-wrap">
       {{if .FlashSuccess}}
       <div class="alert alert-success">

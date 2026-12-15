@@ -427,3 +427,47 @@ func (f *FormAttachment) CanPreviewInline() bool {
 	ext := strings.ToLower(f.FileName)
 	return strings.HasSuffix(ext, ".pdf") || strings.HasSuffix(ext, ".png") || strings.HasSuffix(ext, ".jpg") || strings.HasSuffix(ext, ".jpeg")
 }
+
+type Announcement struct {
+	ID            int64     `json:"id"`
+	Message       string    `json:"message"`
+	Style         string    `json:"style"` // gold, info, warning, danger, success
+	Speed         string    `json:"speed"` // slow, normal, fast
+	IsActive      bool      `json:"is_active"`
+	CreatedBy     int64     `json:"created_by"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+func NormalizeAnnouncementStyle(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "info", "warning", "danger", "success":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "gold"
+	}
+}
+
+func NormalizeAnnouncementSpeed(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "slow", "fast":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "normal"
+	}
+}
+
+func (an *Announcement) DurationCSS() string {
+	if an == nil {
+		return "24s"
+	}
+	switch an.Speed {
+	case "slow":
+		return "38s"
+	case "fast":
+		return "14s"
+	default:
+		return "24s"
+	}
+}

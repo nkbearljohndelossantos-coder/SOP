@@ -1687,3 +1687,85 @@ html[data-theme="aurora-glass"] .lock-bar-text {
 .sl-min .sl-mhead { font-size: 7px; font-weight: 800; letter-spacing: 0.7px; color: #475569; border-bottom: 1.5px solid #b58932; padding-bottom: 2px; margin-bottom: 4px; }
 .sl-min .sl-mcol { padding: 4px 4px 0; }
 .sl-min .sl-mcol.is-gold .sl-rule { background: #b58932; }
+
+/* =========================================================================
+   ADMIN MARQUEE ANNOUNCEMENT BANNER (Smooth CSS Scroll, Pause-on-Hover)
+   ========================================================================= */
+.marquee-bar {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 38px;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  position: relative;
+  z-index: 25;
+}
+.marquee-badge {
+  flex-shrink: 0;
+  padding: 0 13px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: #ffffff;
+  z-index: 2;
+  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
+}
+.marquee-viewport {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  position: relative;
+}
+.marquee-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+  animation: nkb-marquee var(--marquee-dur, 24s) linear infinite;
+}
+.marquee-bar:hover .marquee-track {
+  animation-play-state: paused;
+}
+.marquee-copy {
+  display: inline-block;
+  padding: 0 42px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 38px;
+}
+@keyframes nkb-marquee {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track { animation: none; white-space: normal; }
+  .marquee-copy[aria-hidden="true"] { display: none; }
+}
+
+/* Marquee Banner Styles (Theme-Aware for Light & Dark Themes) */
+.marquee-gold    { background: var(--gold-light); border-bottom-color: var(--gold-border); color: var(--text); }
+.marquee-gold    .marquee-badge { background: var(--accent-grad); }
+
+.marquee-info    { background: var(--info-bg); border-bottom-color: var(--info-border); color: var(--info); }
+.marquee-info    .marquee-badge { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+
+.marquee-warning { background: var(--warning-bg); border-bottom-color: var(--warning-border); color: var(--warning); }
+.marquee-warning .marquee-badge { background: linear-gradient(135deg, #d97706, #b45309); }
+
+.marquee-danger  { background: var(--danger-bg); border-bottom-color: var(--danger-border); color: var(--danger); }
+.marquee-danger  .marquee-badge { background: linear-gradient(135deg, #dc2626, #991b1b); }
+
+.marquee-success { background: var(--success-bg); border-bottom-color: var(--success-border); color: var(--success); }
+.marquee-success .marquee-badge { background: linear-gradient(135deg, #10b981, #0f766e); }
+
+@media (max-width: 540px) {
+  .marquee-badge { padding: 0 9px; font-size: 10px; }
+  .marquee-copy  { font-size: 12.5px; padding: 0 24px; }
+}

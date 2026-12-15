@@ -131,14 +131,18 @@ func (a *App) StaticHandler() http.Handler {
 }
 
 type PageData struct {
-	Title        string
-	ActiveNav    string
-	CompanyName  string
-	User         *models.User
-	Counts       workflow.DashboardCounts
-	FlashSuccess string
-	FlashError   string
-	Data         any
+	Title           string
+	ActiveNav       string
+	CompanyName     string
+	User            *models.User
+	Counts          workflow.DashboardCounts
+	MarqueeActive   bool
+	MarqueeText     string
+	MarqueeStyle    string
+	MarqueeDuration string
+	FlashSuccess    string
+	FlashError      string
+	Data            any
 }
 
 func (a *App) render(w http.ResponseWriter, r *http.Request, page string, pd PageData) {
@@ -153,6 +157,16 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, pd Pag
 	}
 	if pd.User != nil {
 		pd.Counts = a.Workflow.GetDashboardCounts(pd.User)
+		if active := a.listAnnouncements(true); len(active) > 0 {
+			msgs := make([]string, 0, len(active))
+			for _, item := range active {
+				msgs = append(msgs, item.Message)
+			}
+			pd.MarqueeActive = true
+			pd.MarqueeText = strings.Join(msgs, "   •   ")
+			pd.MarqueeStyle = models.NormalizeAnnouncementStyle(active[0].Style)
+			pd.MarqueeDuration = active[0].DurationCSS()
+		}
 	}
 	if pd.FlashSuccess == "" {
 		pd.FlashSuccess = popCookie(w, r, "nkb_flash_ok")

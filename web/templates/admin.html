@@ -2,6 +2,7 @@
 <div class="tabs">
   <a href="/admin?tab=invites" class="tab-item {{if eq .Data.Tab "invites"}}active{{end}}">Registration Invites</a>
   <a href="/admin?tab=users" class="tab-item {{if eq .Data.Tab "users"}}active{{end}}">Users &amp; Approvers ({{len .Data.Users}})</a>
+  <a href="/admin?tab=announcements" class="tab-item {{if eq .Data.Tab "announcements"}}active{{end}}">&#128226; Marquee Announcements ({{len .Data.Announcements}})</a>
   <a href="/admin?tab=audit" class="tab-item {{if eq .Data.Tab "audit"}}active{{end}}">Audit Logs</a>
 </div>
 
@@ -300,6 +301,109 @@
     </form>
   </div>
 </details>
+{{end}}
+
+{{if eq .Data.Tab "announcements"}}
+<div class="card" style="border-color: var(--gold-border);">
+  <div class="card-header" style="background: var(--gold-light);">
+    <div>
+      <h3 class="card-title" style="color: var(--gold-dark);">&#128226; Publish Marquee Announcement</h3>
+      <div class="form-hint" style="margin:2px 0 0;">Post a scrolling company-wide marquee banner visible at the top of every page for all logged-in users. Hovering pauses scrolling so anyone can read comfortably.</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <form method="POST" action="/admin/announcements">
+      <div class="form-group">
+        <label class="form-label" for="ann_message">Announcement Message *</label>
+        <input class="form-control" id="ann_message" name="message" maxlength="500" placeholder="e.g., Reminder: All Department Heads please review pending SOPs and WIPs before Friday 5:00 PM." required oninput="var p=document.getElementById('ann-live-preview-text');var p2=document.getElementById('ann-live-preview-text2');var v=this.value.trim()||'Your live marquee announcement preview will scroll here...';if(p)p.textContent=v;if(p2)p2.textContent=v;"/>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="ann_style">Banner Color / Style</label>
+          <select class="form-control" id="ann_style" name="style" onchange="var b=document.getElementById('ann-live-preview');if(b)b.className='marquee-bar marquee-'+this.value;">
+            <option value="gold">Official NKB Gold (Default)</option>
+            <option value="info">Information Blue</option>
+            <option value="warning">Urgent Notice (Amber)</option>
+            <option value="danger">Critical Alert (Red)</option>
+            <option value="success">Positive Update (Emerald)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ann_speed">Scroll Speed</label>
+          <select class="form-control" id="ann_speed" name="speed" onchange="var b=document.getElementById('ann-live-preview');if(b){var d=this.value==='slow'?'38s':(this.value==='fast'?'14s':'24s');b.style.setProperty('--marquee-dur',d);}">
+            <option value="slow">Slow &amp; Relaxed</option>
+            <option value="normal" selected>Normal (Recommended)</option>
+            <option value="fast">Fast</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-bottom:16px;">
+        <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:6px;">Live Preview:</div>
+        <div id="ann-live-preview" class="marquee-bar marquee-gold" style="border-radius:9px; overflow:hidden; --marquee-dur: 24s;">
+          <div class="marquee-badge">&#128226; ANNOUNCEMENT</div>
+          <div class="marquee-viewport">
+            <div class="marquee-track">
+              <span id="ann-live-preview-text" class="marquee-copy">Your live marquee announcement preview will scroll here...</span>
+              <span id="ann-live-preview-text2" class="marquee-copy" aria-hidden="true">Your live marquee announcement preview will scroll here...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-lg">Publish Marquee Announcement</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Saved &amp; Active Announcements ({{len .Data.Announcements}})</h3>
+  </div>
+  <div class="card-body">
+    {{if .Data.Announcements}}
+    <div class="sop-list">
+      {{range .Data.Announcements}}
+      <div class="sop-item">
+        <div class="sop-item-main">
+          <div class="sop-item-top">
+            {{if .IsActive}}
+            <span class="badge badge-success">&#9679; Live on Marquee</span>
+            {{else}}
+            <span class="badge badge-muted">Hidden / Paused</span>
+            {{end}}
+            <span class="badge badge-gold">{{.Style}}</span>
+            <span class="badge badge-muted">Speed: {{.Speed}}</span>
+          </div>
+          <div style="font-weight:600; font-size:14.5px; color:var(--text); margin:4px 0;">{{.Message}}</div>
+          <div class="sop-meta">
+            <span>Posted by: <strong>{{.CreatedByName}}</strong></span>
+            <span>{{formatDateTime .CreatedAt}}</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <form method="POST" action="/admin/announcements/{{.ID}}/toggle" style="display:inline;">
+            {{if .IsActive}}
+            <button type="submit" class="btn btn-outline btn-sm">Hide / Pause</button>
+            {{else}}
+            <button type="submit" class="btn btn-primary btn-sm">Show Live</button>
+            {{end}}
+          </form>
+          <form method="POST" action="/admin/announcements/{{.ID}}/delete" style="display:inline;" onsubmit="return confirm('Delete this announcement permanently?');">
+            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+          </form>
+        </div>
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <div class="empty-state">
+      <h3>No Announcements Yet</h3>
+      <p>Publish a marquee announcement above to display a live scrolling banner for all company users.</p>
+    </div>
+    {{end}}
+  </div>
+</div>
 {{end}}
 
 {{if eq .Data.Tab "audit"}}

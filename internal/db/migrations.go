@@ -197,6 +197,19 @@ CREATE TABLE IF NOT EXISTS form_attachment_recipients (
 	FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
+CREATE TABLE IF NOT EXISTS announcements (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	message TEXT NOT NULL,
+	style TEXT NOT NULL DEFAULT 'gold',
+	speed TEXT NOT NULL DEFAULT 'normal',
+	is_active INTEGER NOT NULL DEFAULT 1,
+	created_by INTEGER NOT NULL,
+	created_by_name TEXT NOT NULL DEFAULT '',
+	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	FOREIGN KEY (created_by) REFERENCES users(id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_sops_status ON sops(status);
 CREATE INDEX IF NOT EXISTS idx_sops_created_by ON sops(created_by);
 CREATE INDEX IF NOT EXISTS idx_sop_approvals_user ON sop_approvals(user_id, status);

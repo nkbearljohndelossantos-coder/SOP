@@ -138,7 +138,7 @@ func (a *App) HandleProfileSaveAndLock(w http.ResponseWriter, r *http.Request) {
 		VALUES (?, ?, 'PROFILE_LOCKED', ?, ?)
 	`, u.ID, fullName, fmt.Sprintf("Saved & locked profile (EmpNo: %s, Email: %s, Name: %s, Position: %s, E-Sign: %s)", empNo, email, fullName, position, sigMethod), auth.ClientIP(r))
 
-	a.setFlashSuccess(w, "Your Profile, Employee Number, Email, and E-Signature have been saved and permanently locked!")
+	a.setFlashSuccess(w, "Your Employee Number, Full Name, Position, and Email have been saved and locked! (You can still update your E-Signature and Profile Picture anytime.)")
 	http.Redirect(w, r, "/profile", http.StatusSeeOther)
 }
 
@@ -203,11 +203,6 @@ func (a *App) HandleProfileUpdateInfo(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) HandleProfileSignatureDraw(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r)
-	if u.ProfileLocked {
-		a.setFlashError(w, "Your E-Signature is locked and can no longer be changed.")
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
-		return
-	}
 	if err := r.ParseForm(); err != nil {
 		a.setFlashError(w, "Invalid signature data.")
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
@@ -219,18 +214,16 @@ func (a *App) HandleProfileSignatureDraw(w http.ResponseWriter, r *http.Request)
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
 		return
 	}
+	// Preserve old signature file on disk so already-signed historical PDFs stay intact.
 	_, _ = a.DB.Exec(`UPDATE users SET signature_path = ? WHERE id = ?`, filename, u.ID)
-	a.setFlashSuccess(w, "E-Signature saved. Click 'Save & Lock Profile + E-Signature' to finalize your profile.")
+	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'ESIGN_UPDATED', 'Updated official E-Signature (drawn canvas)', ?)`,
+		u.ID, u.FullName, auth.ClientIP(r))
+	a.setFlashSuccess(w, "Your Official E-Signature has been updated!")
 	http.Redirect(w, r, "/profile", http.StatusSeeOther)
 }
 
 func (a *App) HandleProfileSignatureUpload(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r)
-	if u.ProfileLocked {
-		a.setFlashError(w, "Your E-Signature is locked and can no longer be changed.")
-		http.Redirect(w, r, "/profile", http.StatusSeeOther)
-		return
-	}
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
 		a.setFlashError(w, "File too large (max 8 MB).")
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
@@ -249,8 +242,11 @@ func (a *App) HandleProfileSignatureUpload(w http.ResponseWriter, r *http.Reques
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
 		return
 	}
+	// Preserve old signature file on disk so already-signed historical PDFs stay intact.
 	_, _ = a.DB.Exec(`UPDATE users SET signature_path = ? WHERE id = ?`, filename, u.ID)
-	a.setFlashSuccess(w, "E-Signature uploaded. Click 'Save & Lock Profile + E-Signature' to finalize your profile.")
+	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'ESIGN_UPDATED', 'Updated official E-Signature (uploaded image)', ?)`,
+		u.ID, u.FullName, auth.ClientIP(r))
+	a.setFlashSuccess(w, "Your Official E-Signature has been uploaded and updated!")
 	http.Redirect(w, r, "/profile", http.StatusSeeOther)
 }
 

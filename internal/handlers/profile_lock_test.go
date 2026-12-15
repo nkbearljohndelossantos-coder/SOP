@@ -141,6 +141,23 @@ func TestProfileOneTimeSaveAndLock(t *testing.T) {
 			afterSecond.EmployeeNo, afterSecond.Email, afterSecond.FullName, afterSecond.SignaturePath)
 	}
 
+	// 2b. Updating E-Signature directly via /profile/signature/draw MUST BE ALLOWED even while Profile is Locked!
+	drawForm := url.Values{}
+	drawForm.Set("signature_data", makeCanvasDataURL(t))
+	drawReq := httptest.NewRequest(http.MethodPost, "/profile/signature/draw", strings.NewReader(drawForm.Encode()))
+	drawReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	drawReq = drawReq.WithContext(auth.WithUser(drawReq.Context(), afterSecond))
+	app.HandleProfileSignatureDraw(httptest.NewRecorder(), drawReq)
+
+	afterSigUpdate, err := authSvc.GetUserByID(user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !afterSigUpdate.ProfileLocked || afterSigUpdate.SignaturePath == "" || afterSigUpdate.SignaturePath == origSig {
+		t.Fatalf("expected E-Signature to update freely while profile stays locked, orig=%s new=%s locked=%v",
+			origSig, afterSigUpdate.SignaturePath, afterSigUpdate.ProfileLocked)
+	}
+
 	// 3. System Admin unlocks the user's profile via 1-click toggle-lock -> User CAN edit again!
 	admin, err := authSvc.GetUserByEmail("admin@nkb.local")
 	if err != nil {
@@ -422,5 +439,39 @@ func TestProfileAvatarUpload(t *testing.T) {
 	fallback, _ := authSvc.GetUserByID(admin.ID)
 	if fallback.ThemeOrDefault() != "executive-gold" {
 		t.Fatalf("expected fallback theme executive-gold, got %q", fallback.ThemeOrDefault())
+	}
+
+	// 5. Admin publishes, toggles, and deletes a Marquee Announcement
+	annForm := url.Values{}
+	annForm.Set("message", "ISO Audit scheduled this Friday at 9:00 AM")
+	annForm.Set("style", "warning")
+	annForm.Set("speed", "normal")
+	annReq := httptest.NewRequest(http.MethodPost, "/admin/announcements", strings.NewReader(annForm.Encode()))
+	annReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	annReq = annReq.WithContext(auth.WithUser(annReq.Context(), admin))
+	app.HandleAdminCreateAnnouncement(httptest.NewRecorder(), annReq)
+
+	var annCount int
+	_ = conn.QueryRow(`SELECT COUNT(*) FROM announcements WHERE is_active = 1`).Scan(&annCount)
+	if annCount != 1 {
+		t.Fatalf("expected 1 active marquee announcement, got %d", annCount)
+	}
+
+	togReq := httptest.NewRequest(http.MethodPost, "/admin/announcements/1/toggle", nil)
+	togReq.SetPathValue("id", "1")
+	togReq = togReq.WithContext(auth.WithUser(togReq.Context(), admin))
+	app.HandleAdminToggleAnnouncement(httptest.NewRecorder(), togReq)
+	_ = conn.QueryRow(`SELECT COUNT(*) FROM announcements WHERE is_active = 1`).Scan(&annCount)
+	if annCount != 0 {
+		t.Fatalf("expected announcement to be hidden after toggle, got %d active", annCount)
+	}
+
+	delReq := httptest.NewRequest(http.MethodPost, "/admin/announcements/1/delete", nil)
+	delReq.SetPathValue("id", "1")
+	delReq = delReq.WithContext(auth.WithUser(delReq.Context(), admin))
+	app.HandleAdminDeleteAnnouncement(httptest.NewRecorder(), delReq)
+	_ = conn.QueryRow(`SELECT COUNT(*) FROM announcements`).Scan(&annCount)
+	if annCount != 0 {
+		t.Fatalf("expected 0 announcements after delete, got %d", annCount)
 	}
 }

@@ -26,12 +26,13 @@ func (a *App) HandleAdminPage(w http.ResponseWriter, r *http.Request) {
 		Title:     "System Administration",
 		ActiveNav: "admin",
 		Data: map[string]any{
-			"Tab":         tab,
-			"Users":       a.ListAllUsers(),
-			"Invites":     a.listInvites(),
-			"BaseURL":     BaseURL(r),
-			"Departments": a.ListDepartments(),
-			"AuditLogs":   logs,
+			"Tab":           tab,
+			"Users":         a.ListAllUsers(),
+			"Invites":       a.listInvites(),
+			"Announcements": a.listAnnouncements(false),
+			"BaseURL":       BaseURL(r),
+			"Departments":   a.ListDepartments(),
+			"AuditLogs":     logs,
 		},
 	})
 }
@@ -220,6 +221,109 @@ func (a *App) HandleAdminToggleProfileLock(w http.ResponseWriter, r *http.Reques
 	}
 
 	http.Redirect(w, r, redir, http.StatusSeeOther)
+}
+
+func (a *App) listAnnouncements(activeOnly bool) []models.Announcement {
+	q := `SELECT id, message, style, speed, is_active, created_by, created_by_name, created_at, updated_at FROM announcements`
+	if activeOnly {
+		q += ` WHERE is_active = 1`
+	}
+	q += ` ORDER BY updated_at DESC, id DESC`
+	rows, err := a.DB.Query(q)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var out []models.Announcement
+	for rows.Next() {
+		var an models.Announcement
+		var active int
+		if err := rows.Scan(&an.ID, &an.Message, &an.Style, &an.Speed, &active, &an.CreatedBy, &an.CreatedByName, &an.CreatedAt, &an.UpdatedAt); err == nil {
+			an.IsActive = active == 1
+			an.Style = models.NormalizeAnnouncementStyle(an.Style)
+			an.Speed = models.NormalizeAnnouncementSpeed(an.Speed)
+			an.CreatedByName = models.FormatProperName(an.CreatedByName)
+			out = append(out, an)
+		}
+	}
+	return out
+}
+
+func (a *App) HandleAdminCreateAnnouncement(w http.ResponseWriter, r *http.Request) {
+	admin := auth.CurrentUser(r)
+	_ = r.ParseForm()
+	msg := strings.TrimSpace(r.FormValue("message"))
+	style := models.NormalizeAnnouncementStyle(r.FormValue("style"))
+	speed := models.NormalizeAnnouncementSpeed(r.FormValue("speed"))
+
+	if msg == "" {
+		a.setFlashError(w, "Please enter an announcement message.")
+		http.Redirect(w, r, "/admin?tab=announcements", http.StatusSeeOther)
+		return
+	}
+	if len(msg) > 500 {
+		msg = msg[:500]
+	}
+
+	now := time.Now()
+	_, err := a.DB.Exec(`
+		INSERT INTO announcements (message, style, speed, is_active, created_by, created_by_name, created_at, updated_at)
+		VALUES (?, ?, ?, 1, ?, ?, ?, ?)
+	`, msg, style, speed, admin.ID, admin.FullName, now, now)
+	if err != nil {
+		a.setFlashError(w, "Failed to publish marquee announcement.")
+		http.Redirect(w, r, "/admin?tab=announcements", http.StatusSeeOther)
+		return
+	}
+
+	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'ANNOUNCEMENT_CREATED', ?, ?)`,
+		admin.ID, admin.FullName, "Published marquee announcement: "+msg, auth.ClientIP(r))
+
+	a.setFlashSuccess(w, "Marquee announcement published live to all users!")
+	http.Redirect(w, r, "/admin?tab=announcements", http.StatusSeeOther)
+}
+
+func (a *App) HandleAdminToggleAnnouncement(w http.ResponseWriter, r *http.Request) {
+	admin := auth.CurrentUser(r)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	var curr int
+	if err := a.DB.QueryRow(`SELECT is_active FROM announcements WHERE id = ?`, id).Scan(&curr); err != nil {
+		a.setFlashError(w, "Announcement not found.")
+		http.Redirect(w, r, "/admin?tab=announcements", http.StatusSeeOther)
+		return
+	}
+	next := 1
+	label := "live on marquee"
+	if curr == 1 {
+		next = 0
+		label = "paused/hidden"
+	}
+	_, _ = a.DB.Exec(`UPDATE announcements SET is_active = ?, updated_at = ? WHERE id = ?`, next, time.Now(), id)
+	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'ANNOUNCEMENT_TOGGLED', ?, ?)`,
+		admin.ID, admin.FullName, "Set announcement #"+strconv.FormatInt(id, 10)+" to "+label, auth.ClientIP(r))
+
+	a.setFlashSuccess(w, "Announcement is now "+label+".")
+	http.Redirect(w, r, "/admin?tab=announcements", http.StatusSeeOther)
+}
+
+func (a *App) HandleAdminDeleteAnnouncement(w http.ResponseWriter, r *http.Request) {
+	admin := auth.CurrentUser(r)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	_, _ = a.DB.Exec(`DELETE FROM announcements WHERE id = ?`, id)
+	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'ANNOUNCEMENT_DELETED', ?, ?)`,
+		admin.ID, admin.FullName, "Deleted marquee announcement #"+strconv.FormatInt(id, 10), auth.ClientIP(r))
+
+	a.setFlashSuccess(w, "Announcement deleted.")
+	http.Redirect(w, r, "/admin?tab=announcements", http.StatusSeeOther)
 }
 
 func (a *App) listAuditLogs(limit int) []models.AuditLog {

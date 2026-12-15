@@ -31,11 +31,12 @@
 </div>
 
 {{if .User.ProfileLocked}}
-<!-- LOCKED STATE: Read-Only Verified Profile & E-Signature -->
+<!-- LOCKED STATE: Read-Only Profile Info, Always-Editable E-Signature -->
 <div class="alert alert-success" style="align-items:center; justify-content:space-between; flex-wrap:wrap;">
   <div>
-    <strong>&#128274; Profile &amp; E-Signature Permanently Locked:</strong>
-    Your Employee Number, Full Name, Position, and official E-Signature have been saved and locked for SOP audit integrity. If any correction is required, please contact your System Administrator.
+    <strong>&#128274; Profile Info Locked:</strong>
+    Your Employee Number, Full Name, Position, and Email are locked (contact System Admin to unlock if needed).
+    <strong>Your E-Signature and Profile Picture can be updated anytime below!</strong>
   </div>
   {{if .User.IsAdmin}}
   <form method="POST" action="/admin/users/{{.User.ID}}/toggle-lock" style="display:inline;">
@@ -50,18 +51,18 @@
   <div class="card">
     <div class="card-header">
       <h3 class="card-title">My Official Recognized E-Signature</h3>
-      <span class="badge badge-success">&#128274; Verified &amp; Locked</span>
+      <span class="badge badge-success">&#9998; Editable Anytime</span>
     </div>
     <div class="card-body">
       <p style="margin:0 0 14px; font-size:13.5px; color:var(--text-secondary);">
-        This is your locked official E-Signature recognized by the System. It is automatically stamped onto Official NKB SOP Form PDFs whenever you submit or approve an SOP.
+        This is your active official E-Signature stamped onto new SOP &amp; WIP PDFs. You may draw or upload a new signature anytime (previously signed PDFs remain preserved).
       </p>
-      <div class="nkb-sig-preview-card">
+      <div class="nkb-sig-preview-card" style="margin-bottom:18px;">
         <div class="nkb-sig-preview-head">{{if .User.IsApprover}}Approved By (Dept. Head){{else}}Prepared By{{end}}</div>
         <div class="nkb-sig-preview-body">
           <div class="nkb-sig-preview-img">
             {{if .User.HasSignature}}
-            <img src="/signatures/{{.User.SignaturePath}}" alt="Locked E-Signature"/>
+            <img src="/signatures/{{.User.SignaturePath}}" alt="Official E-Signature"/>
             {{else}}
             <span style="font-size:12.5px; color:#94a3b8; font-style:italic;">No E-Signature</span>
             {{end}}
@@ -71,6 +72,42 @@
           <div style="font-size:12.5px; color:var(--text-secondary);">{{.User.Position}}</div>
           <div style="font-size:11px; color:var(--success); margin-top:4px; font-weight:600;">Signed: {{.Data.NowDate}}</div>
         </div>
+      </div>
+
+      <div style="border-top:1px solid var(--border); padding-top:16px;">
+        <h4 style="margin:0 0 8px; font-size:14.5px;">Option A: Draw New E-Signature (Touch / Stylus / Mouse)</h4>
+        <form id="esign-draw-form" method="POST" action="/profile/signature/draw">
+          <input type="hidden" id="signature-data-input" name="signature_data" value=""/>
+          <div class="sig-canvas-box">
+            <canvas id="esign-canvas"></canvas>
+            <div class="sig-guide-line"></div>
+            <div class="sig-guide-label">Sign above this line</div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; margin-bottom:16px;">
+            <select id="esign-color" class="form-control" style="height:36px; min-height:36px; padding:0 10px; width:auto; font-size:13px;">
+              <option value="#0f172a">Black Ink</option>
+              <option value="#1d4ed8">Blue Ink</option>
+            </select>
+            <button type="button" id="esign-undo" class="btn btn-outline btn-sm">Undo</button>
+            <button type="button" id="esign-clear" class="btn btn-outline btn-sm">Clear</button>
+            <button type="submit" class="btn btn-primary btn-sm" style="margin-left:auto;">Save Drawn E-Signature</button>
+          </div>
+        </form>
+      </div>
+
+      <div style="border-top:1px solid var(--border); padding-top:14px;">
+        <h4 style="margin:0 0 6px; font-size:14.5px;">Option B: Upload New E-Signature Image (PNG / JPG)</h4>
+        <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-secondary);">
+          White paper backgrounds are automatically removed to produce a clean transparent PNG signature.
+        </p>
+        <form method="POST" action="/profile/signature/upload" enctype="multipart/form-data">
+          <div class="dropzone" style="padding:14px; margin-bottom:10px;">
+            <input type="file" name="signature_file" accept="image/png,image/jpeg" required/>
+            <div class="dropzone-title" style="font-size:13.5px;">Tap to upload PNG or JPG signature</div>
+            <div class="dropzone-file"><span class="dropzone-filename">No image selected</span></div>
+          </div>
+          <button type="submit" class="btn btn-navy btn-sm btn-block">Upload &amp; Replace E-Signature</button>
+        </form>
       </div>
     </div>
   </div>
@@ -137,7 +174,7 @@
     <strong style="color: var(--gold-dark); font-size:15px;">&#9888; One-Time Profile &amp; E-Signature Setup (Locks After Saving)</strong>
     <div style="margin-top:4px; font-size:13.5px; color:var(--text);">
       Review and edit your <strong>Employee Number</strong>, <strong>Full Name</strong>, <strong>Position</strong>, <strong>Email</strong>, and draw or upload your official <strong>E-Signature</strong> below.
-      Once you click <strong>Save &amp; Lock Profile + E-Signature</strong>, your profile and E-Signature will be permanently locked and can no longer be edited.
+      Once saved, your Profile Info will be locked (System Admin can unlock anytime), while your <strong>E-Signature and Profile Picture remain editable anytime</strong>.
     </div>
   </div>
 </div>
@@ -250,7 +287,7 @@
   <div class="card" style="border-color: var(--gold-border); background: var(--gold-light);">
     <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
       <div class="lock-bar-text" style="font-size:13.5px; color:var(--text);">
-        <strong>Final Check:</strong> Saving will permanently lock your <strong>Employee Number</strong>, <strong>Full Name</strong>, <strong>Position</strong>, <strong>Email</strong>, and <strong>E-Signature</strong>.
+        <strong>Final Check:</strong> Saving will lock your <strong>Employee Number</strong>, <strong>Full Name</strong>, <strong>Position</strong>, and <strong>Email</strong>. You can still change your <strong>E-Signature</strong> anytime.
       </div>
       <button type="submit" class="btn btn-primary btn-lg">
         &#128274; Save &amp; Lock Profile + E-Signature

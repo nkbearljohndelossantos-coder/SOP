@@ -113,6 +113,9 @@ func main() {
 	mux.HandleFunc("POST /admin/users", authSvc.RequireAdmin(app.HandleAdminCreateUser))
 	mux.HandleFunc("POST /admin/users/{id}/update", authSvc.RequireAdmin(app.HandleAdminUpdateUser))
 	mux.HandleFunc("POST /admin/users/{id}/toggle-lock", authSvc.RequireAdmin(app.HandleAdminToggleProfileLock))
+	mux.HandleFunc("POST /admin/announcements", authSvc.RequireAdmin(app.HandleAdminCreateAnnouncement))
+	mux.HandleFunc("POST /admin/announcements/{id}/toggle", authSvc.RequireAdmin(app.HandleAdminToggleAnnouncement))
+	mux.HandleFunc("POST /admin/announcements/{id}/delete", authSvc.RequireAdmin(app.HandleAdminDeleteAnnouncement))
 	mux.HandleFunc("POST /admin/departments", authSvc.RequireAdmin(app.HandleAdminCreateDepartment))
 
 	srv := &http.Server{
