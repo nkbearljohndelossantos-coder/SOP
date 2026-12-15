@@ -58,14 +58,10 @@ func (a *App) HandleSOPList(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r)
 	tab := r.URL.Query().Get("tab")
 	if tab == "" {
-		if u.IsAdmin() {
-			tab = "all_admin"
-		} else {
-			tab = "my_dept"
-		}
+		tab = "sop"
 	}
 	if tab == "all_admin" && !u.IsAdmin() {
-		tab = "my_dept"
+		tab = "sop"
 	}
 	search := r.URL.Query().Get("q")
 	docFilter := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("type")))
@@ -76,7 +72,9 @@ func (a *App) HandleSOPList(w http.ResponseWriter, r *http.Request) {
 		sops = nil
 	}
 
-	if docFilter == models.DocTypeSOP || docFilter == models.DocTypeWIP {
+	// Only apply manual type filter on mixed queue tabs (SOP/WIP/Previous tabs are already strictly separated)
+	isSeparatedLib := tab == "sop" || tab == "wip" || tab == "previous_sop" || tab == "previous_wip"
+	if !isSeparatedLib && (docFilter == models.DocTypeSOP || docFilter == models.DocTypeWIP) {
 		filtered := make([]models.SOP, 0, len(sops))
 		for _, item := range sops {
 			if strings.EqualFold(item.DocType, docFilter) {
@@ -88,19 +86,47 @@ func (a *App) HandleSOPList(w http.ResponseWriter, r *http.Request) {
 		docFilter = ""
 	}
 
-	activeNav := "sops"
-	if tab == "to_approve" {
+	activeNav := "lib_sop"
+	pageTitle := "SOP Library"
+	switch tab {
+	case "sop":
+		activeNav = "lib_sop"
+		pageTitle = "SOP Library"
+	case "wip":
+		activeNav = "lib_wip"
+		pageTitle = "WIP Library (Work Instruction Procedures)"
+	case "previous_sop":
+		activeNav = "lib_prev_sop"
+		pageTitle = "Previous SOP Library"
+	case "previous_wip":
+		activeNav = "lib_prev_wip"
+		pageTitle = "Previous WIP Library"
+	case "to_approve":
 		activeNav = "approvals"
+		pageTitle = "For My Approval"
+	case "my_returned":
+		activeNav = "lib_sop"
+		pageTitle = "Returned for Revision"
+	case "my_pending":
+		activeNav = "lib_sop"
+		pageTitle = "My Pending Submissions"
+	case "my_approved":
+		activeNav = "lib_sop"
+		pageTitle = "My Approved List"
+	default:
+		activeNav = "lib_sop"
+		pageTitle = "Document Library"
 	}
 
 	a.render(w, r, "sops.html", PageData{
-		Title:     "SOP & WIP Library",
+		Title:     pageTitle,
 		ActiveNav: activeNav,
 		Data: map[string]any{
-			"Tab":       tab,
-			"Search":    search,
-			"DocFilter": docFilter,
-			"SOPs":      sops,
+			"Tab":            tab,
+			"Search":         search,
+			"DocFilter":      docFilter,
+			"IsSeparatedLib": isSeparatedLib,
+			"SOPs":           sops,
 		},
 	})
 }
@@ -336,6 +362,7 @@ func (a *App) HandleSOPDetail(w http.ResponseWriter, r *http.Request) {
 			"ActiveStep":          activeStep,
 			"CanSignNow":          canSignNow,
 			"CanResubmit":         canResubmit,
+			"CanRevise":           sop.Status == models.SOPStatusApproved || sop.Status == models.SOPStatusSuperseded || sop.IsPrevious,
 			"CanChangeSignLayout": !sop.IsPrevious && (sop.CreatedBy == u.ID || u.IsAdmin()),
 			"CanManageRecipients": sop.IsPrevious && (sop.CreatedBy == u.ID || u.IsAdmin()),
 			"IsDocxSource":        strings.HasSuffix(strings.ToLower(sop.SourceFileName), ".docx"),
@@ -550,4 +577,144 @@ func (a *App) HandleSOPUpdateSignLayout(w http.ResponseWriter, r *http.Request) 
 		a.setFlashSuccess(w, "PDF Signatory Block layout updated and re-rendered!")
 	}
 	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+}
+
+func (a *App) HandleSOPRevisePage(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	allowed, err := a.Workflow.CanUserAccessSOP(u, sopID)
+	if err != nil || !allowed {
+		http.Error(w, "403 Forbidden: Access denied.", http.StatusForbidden)
+		return
+	}
+	orig, err := a.Workflow.GetSOPByID(sopID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	// Pre-select prior reviewers & final approver (or prior target users for Previous SOP/WIP)
+	preChecked := make(map[int64]bool)
+	var prevFinalID int64
+	if len(orig.Approvals) > 0 {
+		for idx, ap := range orig.Approvals {
+			if idx == len(orig.Approvals)-1 {
+				prevFinalID = ap.UserID
+			} else {
+				preChecked[ap.UserID] = true
+			}
+		}
+	} else {
+		for _, tu := range orig.TargetUsers {
+			preChecked[tu.ID] = true
+		}
+	}
+
+	supersedesText := fmt.Sprintf("%s Rev.%s", orig.DocNo, orig.RevisionNo)
+	activeNav := "lib_sop"
+	if orig.IsWIP() {
+		activeNav = "lib_wip"
+	}
+
+	a.render(w, r, "sop_revise.html", PageData{
+		Title:     fmt.Sprintf("Revise %s — %s", orig.DocType, orig.DocNo),
+		ActiveNav: activeNav,
+		Data: map[string]any{
+			"Orig":                orig,
+			"NextRevision":        models.NextRevisionNo(orig.RevisionNo),
+			"SupersedesText":      supersedesText,
+			"IsDocxSource":        strings.HasSuffix(strings.ToLower(orig.SourceFileName), ".docx"),
+			"Approvers":           a.ListApprovers(),
+			"AllUsers":            a.ListAllUsers(),
+			"PreChecked":          preChecked,
+			"PrevFinalApproverID": prevFinalID,
+			"DefaultDate":         time.Now().Format("January 2, 2006"),
+		},
+	})
+}
+
+func (a *App) HandleSOPReviseSubmit(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	allowed, err := a.Workflow.CanUserAccessSOP(u, sopID)
+	if err != nil || !allowed {
+		http.Error(w, "403 Forbidden: Access denied.", http.StatusForbidden)
+		return
+	}
+	orig, err := a.Workflow.GetSOPByID(sopID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	if err := r.ParseMultipartForm(25 << 20); err != nil {
+		a.setFlashError(w, "File too large (maximum 25 MB).")
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d/revise", sopID), http.StatusSeeOther)
+		return
+	}
+
+	file, hdr, err := r.FormFile("sop_file")
+	if err != nil {
+		a.setFlashError(w, fmt.Sprintf("Please upload the revised Official NKB %s Word (.docx) file.", orig.DocType))
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d/revise", sopID), http.StatusSeeOther)
+		return
+	}
+	defer file.Close()
+
+	if !strings.HasSuffix(strings.ToLower(hdr.Filename), ".docx") {
+		a.setFlashError(w, fmt.Sprintf("Official NKB %s Word (.docx) format is required for revisions.", orig.DocType))
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d/revise", sopID), http.StatusSeeOther)
+		return
+	}
+
+	fileBytes, err := io.ReadAll(io.LimitReader(file, 25<<20))
+	if err != nil {
+		a.setFlashError(w, "Failed to read uploaded revision file.")
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d/revise", sopID), http.StatusSeeOther)
+		return
+	}
+
+	approverOrder := strings.TrimSpace(r.FormValue("approver_order"))
+	var approverIDs []int64
+	if approverOrder != "" {
+		approverIDs = parseInt64Slice(strings.Split(approverOrder, ","))
+	} else {
+		approverIDs = parseInt64Slice(r.Form["approver_ids"])
+	}
+	finalApproverID, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("final_approver_id")), 10, 64)
+
+	parentID := orig.ID
+	revised, err := a.Workflow.SubmitSOP(u, workflow.SubmitInput{
+		DocType:         orig.DocType,
+		DocNo:           r.FormValue("doc_no"),
+		RelatedSOP:      r.FormValue("related_sop"),
+		Title:           r.FormValue("title"),
+		RevisionNo:      r.FormValue("revision_no"),
+		Supersedes:      r.FormValue("supersedes"),
+		ReasonOfChanges: r.FormValue("reason_of_changes"),
+		SignLayout:      r.FormValue("sign_layout"),
+		ParentSOPID:     &parentID,
+		FileName:        hdr.Filename,
+		FileBytes:       fileBytes,
+		ApproverIDs:     approverIDs,
+		FinalApproverID: finalApproverID,
+		IPAddress:       auth.ClientIP(r),
+	})
+	if err != nil {
+		a.setFlashError(w, err.Error())
+		http.Redirect(w, r, fmt.Sprintf("/sops/%d/revise", sopID), http.StatusSeeOther)
+		return
+	}
+
+	a.setFlashSuccess(w, fmt.Sprintf("Revision %s (Rev.%s) of %s submitted for approval and routed to the selected Approvers! Once Final Approved, the older version will automatically archive to Previous %s.",
+		revised.DocNo, revised.RevisionNo, revised.DocType, revised.DocType))
+	http.Redirect(w, r, fmt.Sprintf("/sops/%d", revised.ID), http.StatusSeeOther)
 }

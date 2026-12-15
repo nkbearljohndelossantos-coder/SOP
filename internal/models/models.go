@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -216,6 +217,7 @@ type SOP struct {
 	SubmittedAt         time.Time  `json:"submitted_at"`
 	Status              string     `json:"status"`
 	IsPrevious          bool       `json:"is_previous"`
+	ParentSOPID         *int64     `json:"parent_sop_id,omitempty"`
 	SignLayout          string     `json:"sign_layout"`
 	ReturnRemarks       string     `json:"return_remarks"`
 	ReturnedByName      string     `json:"returned_by_name,omitempty"`
@@ -260,6 +262,19 @@ func (s *SOP) SignLayoutOrDefault() string {
 		return SignLayoutClassicGrid
 	}
 	return NormalizeSignLayout(s.SignLayout)
+}
+
+// NextRevisionNo increments a numeric revision string preserving zero-padding (e.g. "00" -> "01", "09" -> "10").
+func NextRevisionNo(curr string) string {
+	trimmed := strings.TrimSpace(curr)
+	if n, err := strconv.Atoi(trimmed); err == nil && n >= 0 {
+		width := len(trimmed)
+		if width < 2 {
+			width = 2
+		}
+		return fmt.Sprintf("%0*d", width, n+1)
+	}
+	return "01"
 }
 
 func (s *SOP) IsWIP() bool {

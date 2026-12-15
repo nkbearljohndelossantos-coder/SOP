@@ -1,0 +1,248 @@
+{{define "content"}}
+{{$orig := .Data.Orig}}
+<div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+  <a href="/sops/{{$orig.ID}}" class="btn btn-outline btn-sm">&larr; Back to {{$orig.DocNo}} (Rev.{{$orig.RevisionNo}})</a>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    {{if .Data.IsDocxSource}}
+    <a href="/sops/{{$orig.ID}}/download-docx" class="btn btn-outline btn-sm">Download Current Word (.docx) to Edit</a>
+    {{end}}
+    {{if $orig.IsWIP}}
+    <a href="/template/download-wip" class="btn btn-navy btn-sm">Download Blank WIP Format (.docx)</a>
+    {{else}}
+    <a href="/template/download" class="btn btn-navy btn-sm">Download Blank SOP Format (.docx)</a>
+    {{end}}
+  </div>
+</div>
+
+{{if not .User.HasSignature}}
+<div class="alert alert-danger" style="justify-content:space-between; align-items:center; flex-wrap:wrap;">
+  <div>
+    <strong>E-Signature Required:</strong>
+    Please configure your official E-Signature in your Profile first before submitting a revised {{$orig.DocType}}.
+  </div>
+  <a href="/profile" class="btn btn-danger btn-sm">Setup E-Signature First</a>
+</div>
+{{end}}
+
+<div class="alert alert-warning" style="background: var(--gold-light); border: 1.5px solid var(--gold); color: var(--text);">
+  <div>
+    <strong style="color: var(--gold-dark); font-size:15px;">Creating New Revision for {{$orig.DocType}} {{$orig.DocNo}} (Current: Rev.{{$orig.RevisionNo}})</strong>
+    <div style="margin-top:4px; font-size:13.5px; color:var(--text);">
+      Upload your updated <strong>Official NKB {{$orig.DocType}} Format (.docx)</strong> below and select the Approvers &amp; Final Approver to send this revision to.
+      Once <strong>Final Approved</strong>, the previous version (<strong>Rev.{{$orig.RevisionNo}}</strong>) is automatically archived to <strong>Previous {{$orig.DocType}}</strong> and this new revision becomes the active controlled copy!
+    </div>
+  </div>
+</div>
+
+<form method="POST" action="/sops/{{$orig.ID}}/revise" enctype="multipart/form-data">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Step 1: Upload Revised Official NKB {{$orig.DocType}} Word File (.docx) &amp; Revision Details</h3>
+      <span class="badge {{if $orig.IsWIP}}badge-info{{else}}badge-gold{{end}}">{{$orig.DocType}} Revision</span>
+    </div>
+    <div class="card-body">
+      <div class="form-group">
+        <label class="form-label">Revised Official NKB {{$orig.DocType}} Word File (.docx) *</label>
+        <div class="dropzone">
+          <input type="file" name="sop_file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required/>
+          <div class="dropzone-title">Tap or Drag &amp; Drop your revised Official NKB {{$orig.DocType}} .docx file here</div>
+          <div class="dropzone-sub">Automatically validated, converted to Official NKB PDF, and stamped with E-Signatures</div>
+          <div class="dropzone-file">
+            <span>Selected file:</span>
+            <span class="dropzone-filename">No file selected yet</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="doc_no">Document No. *</label>
+          <input class="form-control" id="doc_no" name="doc_no" value="{{$orig.DocNo}}" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="revision_no">New Revision No. *</label>
+          <input class="form-control" id="revision_no" name="revision_no" value="{{.Data.NextRevision}}" required/>
+          <div class="form-hint">Auto-incremented from Rev.{{$orig.RevisionNo}} (editable if needed).</div>
+        </div>
+        {{if $orig.IsWIP}}
+        <div class="form-group full">
+          <label class="form-label" for="related_sop">Related SOP *</label>
+          <input class="form-control" id="related_sop" name="related_sop" value="{{$orig.RelatedSOP}}" required/>
+        </div>
+        {{end}}
+        <div class="form-group full">
+          <label class="form-label" for="title">{{$orig.DocType}} Title *</label>
+          <input class="form-control" id="title" name="title" value="{{$orig.Title}}" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="supersedes">Supersedes *</label>
+          <input class="form-control" id="supersedes" name="supersedes" value="{{.Data.SupersedesText}}" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Issue Date &amp; Effective Date (Automatic)</label>
+          <input class="form-control" value="Issue: {{.Data.DefaultDate}} | Effective: Auto upon Final Approval" disabled/>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="reason_of_changes">Reason of Changes (Summary of Revision) *</label>
+          <input class="form-control" id="reason_of_changes" name="reason_of_changes" placeholder="e.g., Updated procedure steps, compliance changes, or revised acceptance criteria" required/>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Approver Checklist (Pre-checked with previous reviewers / recipients, editable!) -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Step 2: Approver Checklist (Department Heads / Reviewers)</h3>
+        <div class="form-hint" style="margin:2px 0 0;">
+          Choose the <strong>Approver(s)</strong> who will review, sign, and receive this revised {{$orig.DocType}} (pre-checked from the previous version — adjust anytime).
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="select-all-approvers" class="btn btn-outline btn-sm">Check All</button>
+        <button type="button" id="clear-all-approvers" class="btn btn-outline btn-sm">Clear</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <input type="hidden" name="approver_order" id="approver-order-input" value=""/>
+      <div class="checklist-grid">
+        {{range .Data.Approvers}}
+        <label class="check-card">
+          <input type="checkbox" class="approver-check" name="approver_ids" value="{{.ID}}" {{if index $.Data.PreChecked .ID}}checked{{end}}/>
+          {{if .HasAvatar}}
+          <img src="/avatars/{{.AvatarPath}}" alt="{{.FullName}}" class="check-card-avatar"/>
+          {{else}}
+          <div class="check-card-avatar">{{initials .FullName}}</div>
+          {{end}}
+          <div class="check-card-info">
+            <div class="check-card-title">{{.FullName}}</div>
+            <div class="check-card-sub">{{.Position}}</div>
+            <div class="check-card-sub">
+              {{if .HasSignature}}<span style="color:var(--success);font-weight:600;">&#10003; E-Sign Ready</span>{{else}}<span style="color:var(--text-muted);">No E-Sign yet</span>{{end}}
+            </div>
+          </div>
+          <span class="order-badge"></span>
+        </label>
+        {{end}}
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: Final Approver -->
+  <div class="card" style="border-color: var(--gold-border);">
+    <div class="card-header" style="background: var(--gold-light);">
+      <div>
+        <h3 class="card-title" style="color: var(--gold-dark);">Step 3: Final Approver (Select from Users) *</h3>
+        <div class="form-hint" style="margin:2px 0 0;">
+          Once the Final Approver signs, this revised {{$orig.DocType}} becomes <strong>APPROVED</strong> and is sent to all checked recipients while the old version archives to Previous {{$orig.DocType}}.
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="checklist-grid">
+        {{range .Data.AllUsers}}
+        {{if .IsActive}}
+        <label class="check-card final-approver-card">
+          <input type="radio" class="final-approver-radio" name="final_approver_id" value="{{.ID}}" {{if eq $.Data.PrevFinalApproverID .ID}}checked{{end}} required style="width:18px;height:18px;accent-color:var(--gold-dark);flex-shrink:0;cursor:pointer;"/>
+          {{if .HasAvatar}}
+          <img src="/avatars/{{.AvatarPath}}" alt="{{.FullName}}" class="check-card-avatar"/>
+          {{else}}
+          <div class="check-card-avatar">{{initials .FullName}}</div>
+          {{end}}
+          <div class="check-card-info">
+            <div class="check-card-title">{{.FullName}}</div>
+            <div class="check-card-sub">{{.Position}}</div>
+            <div class="check-card-sub">
+              {{if .HasSignature}}<span style="color:var(--success);font-weight:600;">&#10003; E-Sign Ready</span>{{else}}<span style="color:var(--text-muted);">No E-Sign yet</span>{{end}}
+            </div>
+          </div>
+          <span class="order-badge" style="background:var(--gold-dark);">FINAL</span>
+        </label>
+        {{end}}
+        {{end}}
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 4: PDF Signatory Block Design -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Step 4: PDF Signatory Block Design</h3>
+    </div>
+    <div class="card-body">
+      <div class="sign-layout-grid">
+        <label class="sign-layout-card {{if eq $orig.SignLayoutOrDefault "classic-grid"}}checked{{end}}">
+          <input type="radio" class="sign-layout-radio" name="sign_layout" value="classic-grid" {{if eq $orig.SignLayoutOrDefault "classic-grid"}}checked{{end}}/>
+          <div class="sl-preview sl-classic">
+            <div class="sl-bar">DOCUMENT SIGNATORIES</div>
+            <div class="sl-cols">
+              <div class="sl-cell"><div class="sl-sub">PREPARED</div><div class="sl-ink"></div><div class="sl-rule"></div></div>
+              <div class="sl-cell is-gold"><div class="sl-sub">FINAL</div><div class="sl-ink"></div><div class="sl-rule"></div></div>
+            </div>
+          </div>
+          <div class="sl-info">
+            <div class="sl-name">Classic ISO Grid</div>
+            <div class="sl-desc">Structured boxed grid with cream header &amp; gold final highlight.</div>
+          </div>
+        </label>
+
+        <label class="sign-layout-card {{if eq $orig.SignLayoutOrDefault "executive-navy-gold"}}checked{{end}}">
+          <input type="radio" class="sign-layout-radio" name="sign_layout" value="executive-navy-gold" {{if eq $orig.SignLayoutOrDefault "executive-navy-gold"}}checked{{end}}/>
+          <div class="sl-preview sl-exec">
+            <div class="sl-bar">NKB VERIFIED E-SIGN</div>
+            <div class="sl-cols">
+              <div class="sl-ecard"><div class="sl-ink"></div><div class="sl-rule"></div><div class="sl-pill"></div></div>
+              <div class="sl-ecard is-gold"><div class="sl-ink"></div><div class="sl-rule"></div><div class="sl-pill"></div></div>
+            </div>
+          </div>
+          <div class="sl-info">
+            <div class="sl-name">Executive Navy &amp; Gold</div>
+            <div class="sl-desc">Navy banner, rounded signatory cards &amp; green verified stamp pills.</div>
+          </div>
+        </label>
+
+        <label class="sign-layout-card {{if eq $orig.SignLayoutOrDefault "iso-table-rows"}}checked{{end}}">
+          <input type="radio" class="sign-layout-radio" name="sign_layout" value="iso-table-rows" {{if eq $orig.SignLayoutOrDefault "iso-table-rows"}}checked{{end}}/>
+          <div class="sl-preview sl-iso">
+            <div class="sl-bar">ROLE | NAME | E-SIGN | DATE</div>
+            <div class="sl-row"><span></span><span></span><span></span></div>
+            <div class="sl-row is-gold"><span></span><span></span><span></span></div>
+          </div>
+          <div class="sl-info">
+            <div class="sl-name">ISO Audit Rows</div>
+            <div class="sl-desc">Compact horizontal table rows — ideal for 3+ approvers.</div>
+          </div>
+        </label>
+
+        <label class="sign-layout-card {{if eq $orig.SignLayoutOrDefault "minimal-clean"}}checked{{end}}">
+          <input type="radio" class="sign-layout-radio" name="sign_layout" value="minimal-clean" {{if eq $orig.SignLayoutOrDefault "minimal-clean"}}checked{{end}}/>
+          <div class="sl-preview sl-min">
+            <div class="sl-mhead">SIGNATORIES</div>
+            <div class="sl-cols">
+              <div class="sl-mcol"><div class="sl-ink"></div><div class="sl-rule"></div></div>
+              <div class="sl-mcol is-gold"><div class="sl-ink"></div><div class="sl-rule"></div></div>
+            </div>
+          </div>
+          <div class="sl-info">
+            <div class="sl-name">Minimalist Clean</div>
+            <div class="sl-desc">Open borderless executive signature lines with thin gold header.</div>
+          </div>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Submit Bar -->
+  <div class="card">
+    <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+      <div style="font-size:13.5px; color:var(--text-secondary);">
+        Submitting revision as <strong>{{.User.FullName}}</strong> ({{.User.Position}}). Your E-Signature will be stamped under <strong>Prepared By</strong>.
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg" {{if not .User.HasSignature}}disabled style="opacity:0.55;cursor:not-allowed;"{{end}}>
+        Submit Revised {{$orig.DocType}} &amp; Send for Approval
+      </button>
+    </div>
+  </div>
+</form>
+{{end}}

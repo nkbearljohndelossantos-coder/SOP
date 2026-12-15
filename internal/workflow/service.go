@@ -55,6 +55,7 @@ type SubmitInput struct {
 	EffectiveDate   string
 	ReasonOfChanges string
 	SignLayout      string
+	ParentSOPID     *int64
 	FileName        string
 	FileBytes       []byte
 	ApproverIDs     []int64
@@ -181,17 +182,21 @@ func (s *Service) SubmitSOP(sender *models.User, in SubmitInput) (*models.SOP, e
 	defer tx.Rollback()
 
 	signLayout := models.NormalizeSignLayout(in.SignLayout)
+	var parentID any
+	if in.ParentSOPID != nil && *in.ParentSOPID > 0 {
+		parentID = *in.ParentSOPID
+	}
 	res, err := tx.Exec(`
 		INSERT INTO sops (
 			doc_type, doc_no, related_sop, title, revision_no, supersedes, issue_date, effective_date, reason_of_changes,
 			source_file_name, source_file_path, owner_department_id, created_by,
 			creator_name_snapshot, creator_position_snapshot, creator_dept_snapshot, creator_sign_snapshot,
-			submitted_at, status, sign_layout, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			submitted_at, status, sign_layout, parent_sop_id, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, docType, docNo, relatedSOP, title, revNo, supersedes, issueDate, effDate, reason,
 		in.FileName, safeName, sender.DepartmentID, sender.ID,
 		sender.FullName, sender.Position, sender.DepartmentName, sender.SignaturePath,
-		now, models.SOPStatusPending, signLayout, now, now)
+		now, models.SOPStatusPending, signLayout, parentID, now, now)
 	if err != nil {
 		return nil, fmt.Errorf("insert sop: %w", err)
 	}
@@ -447,9 +452,19 @@ func (s *Service) ApproveSOP(approver *models.User, sopID int64, remarks, pin, i
 
 	if fullyApproved {
 		effectiveDate := now.Format("January 2, 2006")
-		// Mark any previous approved SOP with same DocNo as SUPERSEDED
-		_, _ = tx.Exec(`UPDATE sops SET status = ?, updated_at = ? WHERE doc_no = ? AND id != ? AND status = ?`,
-			models.SOPStatusSuperseded, now, sop.DocNo, sopID, models.SOPStatusApproved)
+		// Archive any previous approved document of the same DocType+DocNo (or explicit ParentSOPID) into Previous SOP / Previous WIP
+		_, _ = tx.Exec(`
+			UPDATE sops
+			SET status = ?, is_previous = 1, updated_at = ?
+			WHERE COALESCE(NULLIF(doc_type, ''), 'SOP') = ? AND doc_no = ? AND id != ? AND status = ?
+		`, models.SOPStatusSuperseded, now, sop.DocType, sop.DocNo, sopID, models.SOPStatusApproved)
+		if sop.ParentSOPID != nil && *sop.ParentSOPID > 0 && *sop.ParentSOPID != sopID {
+			_, _ = tx.Exec(`
+				UPDATE sops
+				SET status = ?, is_previous = 1, updated_at = ?
+				WHERE id = ? AND status = ?
+			`, models.SOPStatusSuperseded, now, *sop.ParentSOPID, models.SOPStatusApproved)
+		}
 
 		_, err = tx.Exec(`
 			UPDATE sops
@@ -955,13 +970,14 @@ func (s *Service) AddRecipientsToPreviousSOP(actor *models.User, sopID int64, us
 func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 	var sop models.SOP
 	var approvedAt sql.NullTime
+	var parentID sql.NullInt64
 	var isPrev int
 	err := s.db.QueryRow(`
 		SELECT s.id, COALESCE(NULLIF(s.doc_type, ''), 'SOP'), s.doc_no, COALESCE(s.related_sop, ''), s.title, s.revision_no, s.supersedes, s.issue_date, s.effective_date,
 		       s.reason_of_changes, s.source_file_name, s.source_file_path, s.current_pdf_path, s.pdf_sha256,
 		       s.owner_department_id, d.name, s.created_by,
 		       s.creator_name_snapshot, s.creator_position_snapshot, s.creator_dept_snapshot, s.creator_sign_snapshot,
-		       s.submitted_at, s.status, s.is_previous, COALESCE(NULLIF(s.sign_layout, ''), 'classic-grid'), s.return_remarks, s.returned_by_name, s.approved_at, s.created_at, s.updated_at
+		       s.submitted_at, s.status, s.is_previous, s.parent_sop_id, COALESCE(NULLIF(s.sign_layout, ''), 'classic-grid'), s.return_remarks, s.returned_by_name, s.approved_at, s.created_at, s.updated_at
 		FROM sops s
 		JOIN departments d ON d.id = s.owner_department_id
 		WHERE s.id = ?
@@ -970,12 +986,16 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 		&sop.ReasonOfChanges, &sop.SourceFileName, &sop.SourceFilePath, &sop.CurrentPDFPath, &sop.PDFSHA256,
 		&sop.OwnerDepartmentID, &sop.OwnerDepartmentName, &sop.CreatedBy,
 		&sop.CreatorName, &sop.CreatorPosition, &sop.CreatorDeptName, &sop.CreatorSignPath,
-		&sop.SubmittedAt, &sop.Status, &isPrev, &sop.SignLayout, &sop.ReturnRemarks, &sop.ReturnedByName, &approvedAt, &sop.CreatedAt, &sop.UpdatedAt,
+		&sop.SubmittedAt, &sop.Status, &isPrev, &parentID, &sop.SignLayout, &sop.ReturnRemarks, &sop.ReturnedByName, &approvedAt, &sop.CreatedAt, &sop.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
 	sop.IsPrevious = isPrev == 1
+	if parentID.Valid && parentID.Int64 > 0 {
+		pid := parentID.Int64
+		sop.ParentSOPID = &pid
+	}
 	sop.CreatorName = models.FormatProperName(sop.CreatorName)
 	sop.CreatorPosition = models.FormatProperPosition(sop.CreatorPosition)
 	if approvedAt.Valid {
@@ -1098,6 +1118,58 @@ func (s *Service) ListSOPsForUser(user *models.User, tab, search string) ([]mode
 	`
 
 	switch tab {
+	case "sop":
+		if user.IsAdmin() {
+			query = baseSelect + ` WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP' AND s.is_previous = 0 AND s.status != 'SUPERSEDED'`
+		} else {
+			query = baseSelect + `
+				LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
+				WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP'
+				  AND s.is_previous = 0
+				  AND s.status = 'APPROVED'
+				  AND (sr.user_id IS NOT NULL OR s.created_by = ?)
+			`
+			args = append(args, user.ID, user.ID)
+		}
+	case "wip":
+		if user.IsAdmin() {
+			query = baseSelect + ` WHERE s.doc_type = 'WIP' AND s.is_previous = 0 AND s.status != 'SUPERSEDED'`
+		} else {
+			query = baseSelect + `
+				LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
+				WHERE s.doc_type = 'WIP'
+				  AND s.is_previous = 0
+				  AND s.status = 'APPROVED'
+				  AND (sr.user_id IS NOT NULL OR s.created_by = ?)
+			`
+			args = append(args, user.ID, user.ID)
+		}
+	case "previous_sop":
+		if user.IsAdmin() {
+			query = baseSelect + ` WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP' AND (s.is_previous = 1 OR s.status = 'SUPERSEDED')`
+		} else {
+			query = baseSelect + `
+				LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
+				WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP'
+				  AND (s.is_previous = 1 OR s.status = 'SUPERSEDED')
+				  AND s.status IN ('APPROVED', 'SUPERSEDED')
+				  AND (sr.user_id IS NOT NULL OR s.created_by = ?)
+			`
+			args = append(args, user.ID, user.ID)
+		}
+	case "previous_wip":
+		if user.IsAdmin() {
+			query = baseSelect + ` WHERE s.doc_type = 'WIP' AND (s.is_previous = 1 OR s.status = 'SUPERSEDED')`
+		} else {
+			query = baseSelect + `
+				LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
+				WHERE s.doc_type = 'WIP'
+				  AND (s.is_previous = 1 OR s.status = 'SUPERSEDED')
+				  AND s.status IN ('APPROVED', 'SUPERSEDED')
+				  AND (sr.user_id IS NOT NULL OR s.created_by = ?)
+			`
+			args = append(args, user.ID, user.ID)
+		}
 	case "to_approve":
 		query = baseSelect + `
 			JOIN sop_approvals a ON a.sop_id = s.id
@@ -1176,14 +1248,18 @@ func (s *Service) ListSOPsForUser(user *models.User, tab, search string) ([]mode
 }
 
 type DashboardCounts struct {
-	ToApprove    int
-	MyReturned   int
-	MyPending    int
-	MyApproved   int
-	MyDeptCopies int
-	AllDocuments int
-	FormsCount   int
-	UnreadNotifs int
+	ToApprove       int
+	MyReturned      int
+	MyPending       int
+	MyApproved      int
+	MyDeptCopies    int
+	AllDocuments    int
+	SOPLibraryCount int
+	WIPLibraryCount int
+	PrevSOPCount    int
+	PrevWIPCount    int
+	FormsCount      int
+	UnreadNotifs    int
 }
 
 func (s *Service) GetDashboardCounts(user *models.User) DashboardCounts {
@@ -1211,6 +1287,10 @@ func (s *Service) GetDashboardCounts(user *models.User) DashboardCounts {
 	if user.IsAdmin() {
 		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops`).Scan(&c.AllDocuments)
 		c.MyDeptCopies = c.AllDocuments
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE COALESCE(NULLIF(doc_type, ''), 'SOP') = 'SOP' AND is_previous = 0 AND status != 'SUPERSEDED'`).Scan(&c.SOPLibraryCount)
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE doc_type = 'WIP' AND is_previous = 0 AND status != 'SUPERSEDED'`).Scan(&c.WIPLibraryCount)
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE COALESCE(NULLIF(doc_type, ''), 'SOP') = 'SOP' AND (is_previous = 1 OR status = 'SUPERSEDED')`).Scan(&c.PrevSOPCount)
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE doc_type = 'WIP' AND (is_previous = 1 OR status = 'SUPERSEDED')`).Scan(&c.PrevWIPCount)
 	} else {
 		_ = s.db.QueryRow(`
 			SELECT COUNT(DISTINCT s.id)
@@ -1218,6 +1298,30 @@ func (s *Service) GetDashboardCounts(user *models.User) DashboardCounts {
 			JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
 			WHERE s.status = 'APPROVED'
 		`, user.ID).Scan(&c.MyDeptCopies)
+		_ = s.db.QueryRow(`
+			SELECT COUNT(DISTINCT s.id)
+			FROM sops s
+			LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
+			WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP' AND s.is_previous = 0 AND s.status = 'APPROVED' AND (sr.user_id IS NOT NULL OR s.created_by = ?)
+		`, user.ID, user.ID).Scan(&c.SOPLibraryCount)
+		_ = s.db.QueryRow(`
+			SELECT COUNT(DISTINCT s.id)
+			FROM sops s
+			LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
+			WHERE s.doc_type = 'WIP' AND s.is_previous = 0 AND s.status = 'APPROVED' AND (sr.user_id IS NOT NULL OR s.created_by = ?)
+		`, user.ID, user.ID).Scan(&c.WIPLibraryCount)
+		_ = s.db.QueryRow(`
+			SELECT COUNT(DISTINCT s.id)
+			FROM sops s
+			LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
+			WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP' AND (s.is_previous = 1 OR s.status = 'SUPERSEDED') AND s.status IN ('APPROVED', 'SUPERSEDED') AND (sr.user_id IS NOT NULL OR s.created_by = ?)
+		`, user.ID, user.ID).Scan(&c.PrevSOPCount)
+		_ = s.db.QueryRow(`
+			SELECT COUNT(DISTINCT s.id)
+			FROM sops s
+			LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
+			WHERE s.doc_type = 'WIP' AND (s.is_previous = 1 OR s.status = 'SUPERSEDED') AND s.status IN ('APPROVED', 'SUPERSEDED') AND (sr.user_id IS NOT NULL OR s.created_by = ?)
+		`, user.ID, user.ID).Scan(&c.PrevWIPCount)
 	}
 
 	if user.IsAdmin() {

@@ -1,25 +1,25 @@
 {{define "content"}}
 <div class="tabs">
-  {{if .User.IsAdmin}}
-  <a href="/sops?tab=all_admin{{if .Data.DocFilter}}&type={{.Data.DocFilter}}{{end}}" class="tab-item {{if eq .Data.Tab "all_admin"}}active{{end}}">
-    All SOP &amp; WIP (Admin: {{.Counts.AllDocuments}})
+  <a href="/sops?tab=sop" class="tab-item {{if eq .Data.Tab "sop"}}active{{end}}">
+    SOP Library <span class="badge badge-gold">{{.Counts.SOPLibraryCount}}</span>
   </a>
-  {{else}}
-  <a href="/sops?tab=my_dept{{if .Data.DocFilter}}&type={{.Data.DocFilter}}{{end}}" class="tab-item {{if eq .Data.Tab "my_dept"}}active{{end}}">
-    My Copies ({{.Counts.MyDeptCopies}})
+  <a href="/sops?tab=wip" class="tab-item {{if eq .Data.Tab "wip"}}active{{end}}">
+    WIP Library <span class="badge badge-info">{{.Counts.WIPLibraryCount}}</span>
   </a>
-  {{end}}
-  <a href="/sops?tab=my_approved{{if .Data.DocFilter}}&type={{.Data.DocFilter}}{{end}}" class="tab-item {{if eq .Data.Tab "my_approved"}}active{{end}}">
-    My Approved List ({{.Counts.MyApproved}})
+  <a href="/sops?tab=previous_sop" class="tab-item {{if eq .Data.Tab "previous_sop"}}active{{end}}">
+    Previous SOP <span class="badge badge-muted">{{.Counts.PrevSOPCount}}</span>
   </a>
-  <a href="/sops?tab=to_approve{{if .Data.DocFilter}}&type={{.Data.DocFilter}}{{end}}" class="tab-item {{if eq .Data.Tab "to_approve"}}active{{end}}">
+  <a href="/sops?tab=previous_wip" class="tab-item {{if eq .Data.Tab "previous_wip"}}active{{end}}">
+    Previous WIP <span class="badge badge-muted">{{.Counts.PrevWIPCount}}</span>
+  </a>
+  <a href="/sops?tab=to_approve" class="tab-item {{if eq .Data.Tab "to_approve"}}active{{end}}">
     For My Approval
     {{if gt .Counts.ToApprove 0}}<span class="badge badge-warning">{{.Counts.ToApprove}}</span>{{end}}
   </a>
-  <a href="/sops?tab=my_pending{{if .Data.DocFilter}}&type={{.Data.DocFilter}}{{end}}" class="tab-item {{if eq .Data.Tab "my_pending"}}active{{end}}">
+  <a href="/sops?tab=my_pending" class="tab-item {{if eq .Data.Tab "my_pending"}}active{{end}}">
     My Pending ({{.Counts.MyPending}})
   </a>
-  <a href="/sops?tab=my_returned{{if .Data.DocFilter}}&type={{.Data.DocFilter}}{{end}}" class="tab-item {{if eq .Data.Tab "my_returned"}}active{{end}}">
+  <a href="/sops?tab=my_returned" class="tab-item {{if eq .Data.Tab "my_returned"}}active{{end}}">
     Returned to Me
     {{if gt .Counts.MyReturned 0}}<span class="badge badge-danger">{{.Counts.MyReturned}}</span>{{end}}
   </a>
@@ -29,15 +29,23 @@
   <div class="card-header">
     <form method="GET" action="/sops" style="display:flex; gap:8px; flex:1; max-width:540px; flex-wrap:wrap;">
       <input type="hidden" name="tab" value="{{.Data.Tab}}"/>
-      <input type="hidden" name="type" value="{{.Data.DocFilter}}"/>
+      {{if .Data.DocFilter}}<input type="hidden" name="type" value="{{.Data.DocFilter}}"/>{{end}}
       <input type="text" name="q" value="{{.Data.Search}}" class="form-control" style="flex:1; min-width:200px;" placeholder="Search Document No., Title, Related SOP, or Sender..."/>
       <button type="submit" class="btn btn-navy">Search</button>
     </form>
     <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+      {{if not .Data.IsSeparatedLib}}
       <a href="/sops?tab={{.Data.Tab}}{{if .Data.Search}}&q={{.Data.Search}}{{end}}" class="btn btn-sm {{if eq .Data.DocFilter ""}}btn-navy{{else}}btn-outline{{end}}">All</a>
       <a href="/sops?tab={{.Data.Tab}}&type=SOP{{if .Data.Search}}&q={{.Data.Search}}{{end}}" class="btn btn-sm {{if eq .Data.DocFilter "SOP"}}btn-navy{{else}}btn-outline{{end}}">SOP</a>
       <a href="/sops?tab={{.Data.Tab}}&type=WIP{{if .Data.Search}}&q={{.Data.Search}}{{end}}" class="btn btn-sm {{if eq .Data.DocFilter "WIP"}}btn-navy{{else}}btn-outline{{end}}">WIP</a>
-      <a href="/sops/upload" class="btn btn-primary btn-sm">+ Upload SOP / WIP</a>
+      {{end}}
+      {{if eq .Data.Tab "wip"}}
+      <a href="/sops/upload?type=WIP" class="btn btn-primary btn-sm">+ Upload WIP</a>
+      {{else if or (eq .Data.Tab "previous_sop") (eq .Data.Tab "previous_wip")}}
+      <a href="/sops/upload-previous" class="btn btn-primary btn-sm">+ Upload Previous SOP/WIP</a>
+      {{else}}
+      <a href="/sops/upload?type=SOP" class="btn btn-primary btn-sm">+ Upload SOP</a>
+      {{end}}
     </div>
   </div>
   <div class="card-body">
@@ -51,7 +59,9 @@
             <span class="sop-docno">{{.DocNo}}</span>
             <span class="badge {{statusClass .Status}}">{{.StatusLabel}}</span>
             <span class="badge badge-muted">Rev {{.RevisionNo}}</span>
-            {{if .IsPrevious}}
+            {{if eq .Status "SUPERSEDED"}}
+            <span class="badge badge-muted">Superseded</span>
+            {{else if .IsPrevious}}
             <span class="badge badge-gold">Previous {{.DocType}}</span>
             {{else}}
             <span class="badge badge-info">{{.SignedCount}}/{{.TotalApprovers}} Approved</span>
@@ -64,9 +74,11 @@
             {{if .RelatedSOP}}<span>Related SOP: <strong>{{.RelatedSOP}}</strong></span>{{end}}
             {{if .IssueDate}}<span>Issue Date: {{.IssueDate}}</span>{{end}}
             <span>Effective: {{if .EffectiveDate}}{{.EffectiveDate}}{{else}}Pending Final Approval{{end}}</span>
+            {{if .TargetUsers}}
             <span>Sent to:
               {{range $i, $u := .TargetUsers}}{{if $i}}, {{end}}{{$u.FullName}}{{end}}
             </span>
+            {{end}}
           </div>
           {{if eq .Status "RETURNED"}}
           <div style="margin-top:6px; font-size:13px; color:var(--danger); background:var(--danger-bg); padding:6px 10px; border-radius:7px; border:1px solid var(--danger-border);">
@@ -74,8 +86,11 @@
           </div>
           {{end}}
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <a href="/sops/{{.ID}}" class="btn btn-navy btn-sm">Open PDF &amp; Details</a>
+          {{if or (eq .Status "APPROVED") (eq .Status "SUPERSEDED") .IsPrevious}}
+          <a href="/sops/{{.ID}}/revise" class="btn btn-outline btn-sm">&#9998; Revise {{.DocType}}</a>
+          {{end}}
           {{if eq .Status "APPROVED"}}
           <button type="button" class="btn btn-primary btn-sm" onclick="printSOPPDF('/sops/{{.ID}}/pdf?v={{.PDFSHA256}}')">&#128424; Print PDF</button>
           <a href="/sops/{{.ID}}/pdf?download=1" class="btn btn-outline btn-sm">Download PDF</a>
@@ -86,16 +101,30 @@
     </div>
     {{else}}
     <div class="empty-state">
-      <h3>No SOPs Found in This View</h3>
+      <h3>
+        {{if eq .Data.Tab "sop"}}No SOP Records Found
+        {{else if eq .Data.Tab "wip"}}No WIP Records Found
+        {{else if eq .Data.Tab "previous_sop"}}No Previous SOP Records Yet
+        {{else if eq .Data.Tab "previous_wip"}}No Previous WIP Records Yet
+        {{else if eq .Data.Tab "to_approve"}}No Pending Approvals
+        {{else if eq .Data.Tab "my_returned"}}No Returned Documents
+        {{else}}No Records Found{{end}}
+      </h3>
       <p>
-        {{if eq .Data.Tab "my_dept"}}
-          Only Approved SOPs specifically sent to <strong>{{.User.FullName}}</strong> appear here. Users who were not checked do not receive a copy.
+        {{if eq .Data.Tab "sop"}}
+          Active SOP documents appear exclusively here (separate from WIP and Previous SOP records).
+        {{else if eq .Data.Tab "wip"}}
+          Active Work Instruction Procedures (WIP) appear exclusively here (separate from SOP and Previous WIP records).
+        {{else if eq .Data.Tab "previous_sop"}}
+          Uploaded Previous SOPs and superseded older SOP revisions are stored exclusively here.
+        {{else if eq .Data.Tab "previous_wip"}}
+          Uploaded Previous WIPs and superseded older WIP revisions are stored exclusively here.
         {{else if eq .Data.Tab "to_approve"}}
-          You have no SOPs waiting for your Department Head approval right now.
+          You have no SOPs or WIPs waiting for your approval right now.
         {{else if eq .Data.Tab "my_returned"}}
-          None of your submitted SOPs have been returned for revision.
+          None of your submitted SOPs or WIPs have been returned for revision.
         {{else}}
-          Upload an official NKB Word (.docx) SOP to get started.
+          Upload an official NKB SOP or WIP Word (.docx) file to get started.
         {{end}}
       </p>
     </div>

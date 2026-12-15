@@ -27,6 +27,9 @@
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       <a href="/sops/{{$sop.ID}}/pdf" target="_blank" class="btn btn-outline btn-sm">Open PDF Tab</a>
+      {{if .Data.CanRevise}}
+      <a href="/sops/{{$sop.ID}}/revise" class="btn btn-outline btn-sm">&#9998; Revise / Update {{$sop.DocType}}</a>
+      {{end}}
       {{if eq $sop.Status "APPROVED"}}
       <button type="button" class="btn btn-primary btn-sm" onclick="printSOPPDF('/sops/{{$sop.ID}}/pdf?v={{$sop.PDFSHA256}}')">&#128424; Print PDF</button>
       <a href="/sops/{{$sop.ID}}/pdf?download=1" class="btn btn-navy btn-sm">Download PDF</a>

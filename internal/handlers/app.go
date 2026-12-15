@@ -89,6 +89,7 @@ func NewApp(db *sql.DB, cfg *config.Config, authSvc *auth.Service, wfSvc *workfl
 		"sops.html",
 		"sop_upload.html",
 		"sop_upload_previous.html",
+		"sop_revise.html",
 		"sop_detail.html",
 		"forms.html",
 		"profile.html",

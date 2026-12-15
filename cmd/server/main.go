@@ -94,6 +94,8 @@ func main() {
 	mux.HandleFunc("POST /sops/{id}/approve", authSvc.RequireAuth(app.HandleSOPApprove))
 	mux.HandleFunc("POST /sops/{id}/return", authSvc.RequireAuth(app.HandleSOPReturn))
 	mux.HandleFunc("POST /sops/{id}/resubmit", authSvc.RequireAuth(app.HandleSOPResubmit))
+	mux.HandleFunc("GET /sops/{id}/revise", authSvc.RequireAuth(app.HandleSOPRevisePage))
+	mux.HandleFunc("POST /sops/{id}/revise", authSvc.RequireAuth(app.HandleSOPReviseSubmit))
 	mux.HandleFunc("POST /sops/{id}/recipients", authSvc.RequireAuth(app.HandleSOPAddRecipients))
 	mux.HandleFunc("POST /sops/{id}/sign-layout", authSvc.RequireAuth(app.HandleSOPUpdateSignLayout))
 	mux.HandleFunc("POST /sops/{id}/acknowledge", authSvc.RequireAuth(app.HandleSOPAcknowledge))

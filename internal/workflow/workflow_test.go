@@ -373,4 +373,73 @@ func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
 	if ok, _ := wf.CanUserAccessSOP(admin, wip.ID); !ok {
 		t.Fatalf("expected Admin to have access to WIP even when not sent to Admin")
 	}
+
+	// 13. Separated Libraries (SOP, WIP, Previous SOP, Previous WIP must NEVER mix!)
+	prevWIP, err := wf.SubmitPreviousSOP(sender, workflow.SubmitPreviousInput{
+		DocType:       models.DocTypeWIP,
+		DocNo:         "WIP-OLD-001",
+		RelatedSOP:    "SOP-OLD-001",
+		Title:         "LEGACY GOWNING WIP",
+		RevisionNo:    "01",
+		FileName:      "WIP-OLD-001.pdf",
+		FileBytes:     fakePDF,
+		TargetUserIDs: []int64{qcStaff.ID},
+		IPAddress:     "127.0.0.1",
+	})
+	if err != nil {
+		t.Fatalf("SubmitPreviousSOP (WIP) failed: %v", err)
+	}
+	adminSOPs, _ := wf.ListSOPsForUser(admin, "sop", "")
+	adminWIPs, _ := wf.ListSOPsForUser(admin, "wip", "")
+	adminPrevSOPs, _ := wf.ListSOPsForUser(admin, "previous_sop", "")
+	adminPrevWIPs, _ := wf.ListSOPsForUser(admin, "previous_wip", "")
+	if len(adminSOPs) != 1 || adminSOPs[0].ID != sop.ID {
+		t.Fatalf("expected exactly 1 active SOP in 'sop' library, got %d", len(adminSOPs))
+	}
+	if len(adminWIPs) != 1 || adminWIPs[0].ID != wip.ID {
+		t.Fatalf("expected exactly 1 active WIP in 'wip' library, got %d", len(adminWIPs))
+	}
+	if len(adminPrevSOPs) != 1 || adminPrevSOPs[0].ID != prevSOP.ID {
+		t.Fatalf("expected exactly 1 Previous SOP in 'previous_sop' library, got %d", len(adminPrevSOPs))
+	}
+	if len(adminPrevWIPs) != 1 || adminPrevWIPs[0].ID != prevWIP.ID {
+		t.Fatalf("expected exactly 1 Previous WIP in 'previous_wip' library, got %d", len(adminPrevWIPs))
+	}
+
+	// 14. Revise Approved SOP -> Route to Approver & Final Approver -> Old Rev.00 auto-archives to Previous SOP!
+	parentID := sop.ID
+	revisedSOP, err := wf.SubmitSOP(sender, workflow.SubmitInput{
+		DocType:         models.DocTypeSOP,
+		DocNo:           sop.DocNo,
+		Title:           sop.Title + " (Revised)",
+		RevisionNo:      models.NextRevisionNo(sop.RevisionNo),
+		Supersedes:      sop.DocNo + " Rev." + sop.RevisionNo,
+		ReasonOfChanges: "Annual compliance update",
+		ParentSOPID:     &parentID,
+		FileName:        "NKB_Official_SOP_Rev01.docx",
+		FileBytes:       officialDocx,
+		ApproverIDs:     []int64{approver.ID},
+		FinalApproverID: finalApprover.ID,
+	})
+	if err != nil {
+		t.Fatalf("SubmitSOP (Revision) failed: %v", err)
+	}
+	if revisedSOP.RevisionNo != "01" {
+		t.Fatalf("expected auto-incremented revision 01, got %s", revisedSOP.RevisionNo)
+	}
+	if _, err := wf.ApproveSOP(approver, revisedSOP.ID, "Rev01 QA OK", "", "127.0.0.1"); err != nil {
+		t.Fatalf("Rev01 step 1 approve failed: %v", err)
+	}
+	if _, err := wf.ApproveSOP(finalApprover, revisedSOP.ID, "Rev01 Final OK", "", "127.0.0.1"); err != nil {
+		t.Fatalf("Rev01 final approve failed: %v", err)
+	}
+	// Old Rev.00 should now be SUPERSEDED & automatically in previous_sop, while Rev.01 is the sole active SOP!
+	afterSOPs, _ := wf.ListSOPsForUser(admin, "sop", "")
+	afterPrevSOPs, _ := wf.ListSOPsForUser(admin, "previous_sop", "")
+	if len(afterSOPs) != 1 || afterSOPs[0].ID != revisedSOP.ID {
+		t.Fatalf("expected Rev01 as sole active SOP after revision approval, got %d", len(afterSOPs))
+	}
+	if len(afterPrevSOPs) != 2 {
+		t.Fatalf("expected 2 records in Previous SOP (legacy + superseded Rev00), got %d", len(afterPrevSOPs))
+	}
 }
