@@ -187,12 +187,15 @@ func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
 		t.Fatalf("expected generated PDF file on disk: %v", err)
 	}
 
-	// Before approval, NEITHER QC Staff NOR Warehouse Staff can access it!
-	if ok, _ := wf.CanUserAccessSOP(qcStaff, sop.ID); ok {
-		t.Fatalf("target dept user should NOT access SOP before approval")
+	// All company users can view SOPs, while only the active assigned Approver can sign/approve!
+	if ok, _ := wf.CanUserAccessSOP(qcStaff, sop.ID); !ok {
+		t.Fatalf("expected QC Staff to have company-wide view access to SOP")
 	}
-	if ok, _ := wf.CanUserAccessSOP(whStaff, sop.ID); ok {
-		t.Fatalf("unselected dept user should NOT access SOP")
+	if ok, _ := wf.CanUserAccessSOP(whStaff, sop.ID); !ok {
+		t.Fatalf("expected Warehouse Staff to have company-wide view access to SOP")
+	}
+	if _, err := wf.ApproveSOP(whStaff, sop.ID, "Unauthorized", "", "127.0.0.1"); err == nil {
+		t.Fatalf("expected non-assigned user to be blocked from signing/approving")
 	}
 
 	// 6. Approver DISAPPROVES / RETURNS SOP -> MUST RETURN TO SENDER
@@ -250,33 +253,22 @@ func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
 		t.Fatalf("expected SOP in sender's Approved list")
 	}
 
-	// Verify STRICT COPY ISOLATION:
-	// - Checked Approver (qa.head) & Final Approver (plant.manager) automatically receive copies!
+	// Verify COMPANY-WIDE VISIBILITY: ALL registered users can view SOPs across the company!
 	if ok, _ := wf.CanUserAccessSOP(approver, sop.ID); !ok {
-		t.Fatalf("expected checked approver to have access")
+		t.Fatalf("expected approver to have access")
 	}
 	if ok, _ := wf.CanUserAccessSOP(finalApprover, sop.ID); !ok {
 		t.Fatalf("expected final approver to have access")
 	}
-	apList, _ := wf.ListSOPsForUser(approver, "my_dept", "")
-	if len(apList) != 1 || apList[0].ID != sop.ID {
-		t.Fatalf("expected checked approver to automatically receive a copy in My SOP Copies")
+	if ok, _ := wf.CanUserAccessSOP(qcStaff, sop.ID); !ok {
+		t.Fatalf("expected QC Staff to have company-wide view access to SOP")
 	}
-	finalList, _ := wf.ListSOPsForUser(finalApprover, "my_dept", "")
-	if len(finalList) != 1 || finalList[0].ID != sop.ID {
-		t.Fatalf("expected final approver to automatically receive a copy in My SOP Copies")
+	if ok, _ := wf.CanUserAccessSOP(whStaff, sop.ID); !ok {
+		t.Fatalf("expected Warehouse Staff to have company-wide view access to SOP")
 	}
-
-	// - Unchecked Users (QC Staff & Warehouse Staff) MUST NOT have access & MUST have 0 copies!
-	if ok, _ := wf.CanUserAccessSOP(qcStaff, sop.ID); ok {
-		t.Fatalf("STRICT ISOLATION VIOLATION: unchecked user (QC Staff) must NOT have access")
-	}
-	if ok, _ := wf.CanUserAccessSOP(whStaff, sop.ID); ok {
-		t.Fatalf("STRICT ISOLATION VIOLATION: unchecked user (Warehouse) must NOT have access")
-	}
-	whList, _ := wf.ListSOPsForUser(whStaff, "my_dept", "")
-	if len(whList) != 0 {
-		t.Fatalf("STRICT ISOLATION VIOLATION: unchecked user (Warehouse) must have 0 copies, got %d", len(whList))
+	whList, _ := wf.ListSOPsForUser(whStaff, "sop", "")
+	if len(whList) != 1 || whList[0].ID != sop.ID {
+		t.Fatalf("expected Warehouse Staff to see company SOP in SOP Library, got %d", len(whList))
 	}
 
 	// 10. Upload Previous SOP (.pdf) -> Immediately APPROVED (no approval needed!) & strict copy isolation
@@ -300,17 +292,14 @@ func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
 			prevSOP.Status, prevSOP.IsPrevious, len(prevSOP.Approvals))
 	}
 	if ok, _ := wf.CanUserAccessSOP(qcStaff, prevSOP.ID); !ok {
-		t.Fatalf("expected checked recipient (QC) to have immediate copy of Previous SOP")
-	}
-	if ok, _ := wf.CanUserAccessSOP(whStaff, prevSOP.ID); ok {
-		t.Fatalf("expected unchecked user (Warehouse) to have NO copy of Previous SOP")
-	}
-	// Share Previous SOP to Warehouse Staff later
-	if err := wf.AddRecipientsToPreviousSOP(sender, prevSOP.ID, []int64{whStaff.ID}, "127.0.0.1"); err != nil {
-		t.Fatalf("AddRecipientsToPreviousSOP failed: %v", err)
+		t.Fatalf("expected QC Staff to have access to Previous SOP")
 	}
 	if ok, _ := wf.CanUserAccessSOP(whStaff, prevSOP.ID); !ok {
-		t.Fatalf("expected Warehouse Staff to have access after direct share")
+		t.Fatalf("expected Warehouse Staff to have company-wide view access to Previous SOP")
+	}
+	// Notify Warehouse Staff directly as well
+	if err := wf.AddRecipientsToPreviousSOP(sender, prevSOP.ID, []int64{whStaff.ID}, "127.0.0.1"); err != nil {
+		t.Fatalf("AddRecipientsToPreviousSOP failed: %v", err)
 	}
 
 	// 11. Official WIP (Work Instruction Procedures) Template Validation & Landscape PDF Rendering
@@ -404,6 +393,16 @@ func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
 	}
 	if len(adminPrevWIPs) != 1 || adminPrevWIPs[0].ID != prevWIP.ID {
 		t.Fatalf("expected exactly 1 Previous WIP in 'previous_wip' library, got %d", len(adminPrevWIPs))
+	}
+
+	// Non-admin user (whStaff) also sees the exact same separated company-wide libraries!
+	whWIPs, _ := wf.ListSOPsForUser(whStaff, "wip", "")
+	whPrevWIPs, _ := wf.ListSOPsForUser(whStaff, "previous_wip", "")
+	if len(whWIPs) != 1 || whWIPs[0].ID != wip.ID {
+		t.Fatalf("expected Warehouse Staff to see company WIP in 'wip' library, got %d", len(whWIPs))
+	}
+	if len(whPrevWIPs) != 1 || whPrevWIPs[0].ID != prevWIP.ID {
+		t.Fatalf("expected Warehouse Staff to see company Previous WIP in 'previous_wip' library, got %d", len(whPrevWIPs))
 	}
 
 	// 14. Revise Approved SOP -> Route to Approver & Final Approver -> Old Rev.00 auto-archives to Previous SOP!

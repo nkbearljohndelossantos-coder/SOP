@@ -721,46 +721,18 @@ func (s *Service) UpdateSignLayout(actor *models.User, sopID int64, layout, ip s
 	return nil
 }
 
-// CanUserAccessSOP enforces strict copy isolation:
-// - Admin: allowed
-// - Sender (created_by): allowed
-// - Assigned Approver: allowed
-// - Target Department member OR Target User recipient: allowed ONLY if SOP is APPROVED or SUPERSEDED
-// - Everyone else: STRICTLY DENIED (no copy in system)
+// CanUserAccessSOP grants company-wide read visibility to all authenticated active users
+// so every user can view SOP and WIP records across the organization.
+// (Signing, returning, resubmitting, and administrative actions remain strictly role-checked.)
 func (s *Service) CanUserAccessSOP(user *models.User, sopID int64) (bool, error) {
-	if user == nil {
+	if user == nil || !user.IsActive {
 		return false, nil
 	}
-	if user.IsAdmin() {
-		return true, nil
-	}
-
-	var createdBy int64
-	var status string
-	err := s.db.QueryRow(`SELECT created_by, status FROM sops WHERE id = ?`, sopID).Scan(&createdBy, &status)
-	if err != nil {
+	var exists int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE id = ?`, sopID).Scan(&exists); err != nil {
 		return false, err
 	}
-	if createdBy == user.ID {
-		return true, nil
-	}
-
-	// Check if user is one of the assigned approvers
-	var apCount int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM sop_approvals WHERE sop_id = ? AND user_id = ?`, sopID, user.ID).Scan(&apCount); err == nil && apCount > 0 {
-		return true, nil
-	}
-
-	// Target recipients ONLY have access once the SOP is APPROVED (or archived SUPERSEDED)
-	// Strictly checked per individual User (no department-wide leak).
-	if status == models.SOPStatusApproved || status == models.SOPStatusSuperseded {
-		var userMatch int
-		if err := s.db.QueryRow(`SELECT COUNT(*) FROM sop_user_recipients WHERE sop_id = ? AND user_id = ?`, sopID, user.ID).Scan(&userMatch); err == nil && userMatch > 0 {
-			return true, nil
-		}
-	}
-
-	return false, nil
+	return exists > 0, nil
 }
 
 func (s *Service) ActiveApprovalStep(sop *models.SOP) *models.SOPApproval {
@@ -1119,57 +1091,13 @@ func (s *Service) ListSOPsForUser(user *models.User, tab, search string) ([]mode
 
 	switch tab {
 	case "sop":
-		if user.IsAdmin() {
-			query = baseSelect + ` WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP' AND s.is_previous = 0 AND s.status != 'SUPERSEDED'`
-		} else {
-			query = baseSelect + `
-				LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-				WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP'
-				  AND s.is_previous = 0
-				  AND s.status = 'APPROVED'
-				  AND (sr.user_id IS NOT NULL OR s.created_by = ?)
-			`
-			args = append(args, user.ID, user.ID)
-		}
+		query = baseSelect + ` WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP' AND s.is_previous = 0 AND s.status != 'SUPERSEDED'`
 	case "wip":
-		if user.IsAdmin() {
-			query = baseSelect + ` WHERE s.doc_type = 'WIP' AND s.is_previous = 0 AND s.status != 'SUPERSEDED'`
-		} else {
-			query = baseSelect + `
-				LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-				WHERE s.doc_type = 'WIP'
-				  AND s.is_previous = 0
-				  AND s.status = 'APPROVED'
-				  AND (sr.user_id IS NOT NULL OR s.created_by = ?)
-			`
-			args = append(args, user.ID, user.ID)
-		}
+		query = baseSelect + ` WHERE s.doc_type = 'WIP' AND s.is_previous = 0 AND s.status != 'SUPERSEDED'`
 	case "previous_sop":
-		if user.IsAdmin() {
-			query = baseSelect + ` WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP' AND (s.is_previous = 1 OR s.status = 'SUPERSEDED')`
-		} else {
-			query = baseSelect + `
-				LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-				WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP'
-				  AND (s.is_previous = 1 OR s.status = 'SUPERSEDED')
-				  AND s.status IN ('APPROVED', 'SUPERSEDED')
-				  AND (sr.user_id IS NOT NULL OR s.created_by = ?)
-			`
-			args = append(args, user.ID, user.ID)
-		}
+		query = baseSelect + ` WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP' AND (s.is_previous = 1 OR s.status = 'SUPERSEDED')`
 	case "previous_wip":
-		if user.IsAdmin() {
-			query = baseSelect + ` WHERE s.doc_type = 'WIP' AND (s.is_previous = 1 OR s.status = 'SUPERSEDED')`
-		} else {
-			query = baseSelect + `
-				LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-				WHERE s.doc_type = 'WIP'
-				  AND (s.is_previous = 1 OR s.status = 'SUPERSEDED')
-				  AND s.status IN ('APPROVED', 'SUPERSEDED')
-				  AND (sr.user_id IS NOT NULL OR s.created_by = ?)
-			`
-			args = append(args, user.ID, user.ID)
-		}
+		query = baseSelect + ` WHERE s.doc_type = 'WIP' AND (s.is_previous = 1 OR s.status = 'SUPERSEDED')`
 	case "to_approve":
 		query = baseSelect + `
 			JOIN sop_approvals a ON a.sop_id = s.id
@@ -1194,21 +1122,8 @@ func (s *Service) ListSOPsForUser(user *models.User, tab, search string) ([]mode
 			WHERE s.status = 'APPROVED' AND (s.created_by = ? OR a.id IS NOT NULL)
 		`
 		args = append(args, user.ID, user.ID)
-	case "all_admin":
-		if !user.IsAdmin() {
-			return nil, ErrNotAllowed
-		}
+	default: // "my_dept" / "all_admin" — Company-wide visibility across all SOPs & WIPs
 		query = baseSelect + ` WHERE 1=1`
-	default: // "my_dept" / "my_copies" — Admin sees ALL SOPs/WIPs; regular users strictly see ONLY copies sent to them!
-		if user.IsAdmin() {
-			query = baseSelect + ` WHERE 1=1`
-		} else {
-			query = baseSelect + `
-				JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-				WHERE s.status = 'APPROVED'
-			`
-			args = append(args, user.ID)
-		}
 	}
 
 	if search != "" {
@@ -1284,45 +1199,13 @@ func (s *Service) GetDashboardCounts(user *models.User) DashboardCounts {
 		WHERE s.status = 'APPROVED' AND (s.created_by = ? OR a.id IS NOT NULL)
 	`, user.ID, user.ID).Scan(&c.MyApproved)
 
-	if user.IsAdmin() {
-		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops`).Scan(&c.AllDocuments)
-		c.MyDeptCopies = c.AllDocuments
-		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE COALESCE(NULLIF(doc_type, ''), 'SOP') = 'SOP' AND is_previous = 0 AND status != 'SUPERSEDED'`).Scan(&c.SOPLibraryCount)
-		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE doc_type = 'WIP' AND is_previous = 0 AND status != 'SUPERSEDED'`).Scan(&c.WIPLibraryCount)
-		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE COALESCE(NULLIF(doc_type, ''), 'SOP') = 'SOP' AND (is_previous = 1 OR status = 'SUPERSEDED')`).Scan(&c.PrevSOPCount)
-		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE doc_type = 'WIP' AND (is_previous = 1 OR status = 'SUPERSEDED')`).Scan(&c.PrevWIPCount)
-	} else {
-		_ = s.db.QueryRow(`
-			SELECT COUNT(DISTINCT s.id)
-			FROM sops s
-			JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-			WHERE s.status = 'APPROVED'
-		`, user.ID).Scan(&c.MyDeptCopies)
-		_ = s.db.QueryRow(`
-			SELECT COUNT(DISTINCT s.id)
-			FROM sops s
-			LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-			WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP' AND s.is_previous = 0 AND s.status = 'APPROVED' AND (sr.user_id IS NOT NULL OR s.created_by = ?)
-		`, user.ID, user.ID).Scan(&c.SOPLibraryCount)
-		_ = s.db.QueryRow(`
-			SELECT COUNT(DISTINCT s.id)
-			FROM sops s
-			LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-			WHERE s.doc_type = 'WIP' AND s.is_previous = 0 AND s.status = 'APPROVED' AND (sr.user_id IS NOT NULL OR s.created_by = ?)
-		`, user.ID, user.ID).Scan(&c.WIPLibraryCount)
-		_ = s.db.QueryRow(`
-			SELECT COUNT(DISTINCT s.id)
-			FROM sops s
-			LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-			WHERE COALESCE(NULLIF(s.doc_type, ''), 'SOP') = 'SOP' AND (s.is_previous = 1 OR s.status = 'SUPERSEDED') AND s.status IN ('APPROVED', 'SUPERSEDED') AND (sr.user_id IS NOT NULL OR s.created_by = ?)
-		`, user.ID, user.ID).Scan(&c.PrevSOPCount)
-		_ = s.db.QueryRow(`
-			SELECT COUNT(DISTINCT s.id)
-			FROM sops s
-			LEFT JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-			WHERE s.doc_type = 'WIP' AND (s.is_previous = 1 OR s.status = 'SUPERSEDED') AND s.status IN ('APPROVED', 'SUPERSEDED') AND (sr.user_id IS NOT NULL OR s.created_by = ?)
-		`, user.ID, user.ID).Scan(&c.PrevWIPCount)
-	}
+	// Company-wide document counts visible to all users
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops`).Scan(&c.AllDocuments)
+	c.MyDeptCopies = c.AllDocuments
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE COALESCE(NULLIF(doc_type, ''), 'SOP') = 'SOP' AND is_previous = 0 AND status != 'SUPERSEDED'`).Scan(&c.SOPLibraryCount)
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE doc_type = 'WIP' AND is_previous = 0 AND status != 'SUPERSEDED'`).Scan(&c.WIPLibraryCount)
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE COALESCE(NULLIF(doc_type, ''), 'SOP') = 'SOP' AND (is_previous = 1 OR status = 'SUPERSEDED')`).Scan(&c.PrevSOPCount)
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops WHERE doc_type = 'WIP' AND (is_previous = 1 OR status = 'SUPERSEDED')`).Scan(&c.PrevWIPCount)
 
 	if user.IsAdmin() {
 		_ = s.db.QueryRow(`SELECT COUNT(*) FROM form_attachments`).Scan(&c.FormsCount)

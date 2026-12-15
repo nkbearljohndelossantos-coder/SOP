@@ -39,10 +39,10 @@
     <span class="kpi-value">{{.Counts.MyApproved}}</span>
     <span class="kpi-sub">Submitted or Approved by you</span>
   </a>
-  <a href="/sops" class="kpi-card kpi-gold">
-    <span class="kpi-label">{{if .User.IsAdmin}}All System SOP &amp; WIP{{else}}My SOP &amp; WIP Copies{{end}}</span>
-    <span class="kpi-value">{{.Counts.MyDeptCopies}}</span>
-    <span class="kpi-sub">{{if .User.IsAdmin}}Full Admin visibility (all records){{else}}Approved copies sent to you{{end}}</span>
+  <a href="/sops?tab=sop" class="kpi-card kpi-gold">
+    <span class="kpi-label">All System SOP &amp; WIP</span>
+    <span class="kpi-value">{{.Counts.AllDocuments}}</span>
+    <span class="kpi-sub">Company-wide SOP &amp; WIP Library</span>
   </a>
 </div>
 
@@ -127,8 +127,8 @@
 <div class="grid-2">
   <div class="card">
     <div class="card-header">
-      <h3 class="card-title">{{if .User.IsAdmin}}All System SOPs &amp; WIPs (Admin View){{else}}My Received SOP &amp; WIP Copies{{end}}</h3>
-      <a href="/sops" class="btn btn-outline btn-sm">See All</a>
+      <h3 class="card-title">All System SOPs &amp; WIPs</h3>
+      <a href="/sops?tab=sop" class="btn btn-outline btn-sm">Open Library</a>
     </div>
     <div class="card-body">
       {{if .Data.DeptSOPs}}
@@ -156,7 +156,7 @@
       {{else}}
       <div class="empty-state">
         <h3>No Documents Yet</h3>
-        <p>{{if .User.IsAdmin}}All SOPs and WIPs uploaded across the entire system will appear here.{{else}}Only Approved SOPs and WIPs specifically sent to <strong>{{.User.FullName}}</strong> will appear here.{{end}}</p>
+        <p>All SOPs and WIPs uploaded across the company will appear here.</p>
       </div>
       {{end}}
     </div>
