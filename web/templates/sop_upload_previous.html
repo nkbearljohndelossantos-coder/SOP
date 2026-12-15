@@ -97,7 +97,12 @@
         {{if .IsActive}}
         <label class="check-card">
           <input type="checkbox" class="user-check prev-user-check" name="target_user_ids" value="{{.ID}}"/>
-          <div>
+          {{if .HasAvatar}}
+          <img src="/avatars/{{.AvatarPath}}" alt="{{.FullName}}" class="check-card-avatar"/>
+          {{else}}
+          <div class="check-card-avatar">{{initials .FullName}}</div>
+          {{end}}
+          <div class="check-card-info">
             <div class="check-card-title">{{.FullName}}</div>
             <div class="check-card-sub">{{.Position}}</div>
           </div>

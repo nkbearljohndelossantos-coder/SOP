@@ -252,7 +252,7 @@
               <div style="font-size:11.5px; color:var(--text-muted);">{{formatDateTimePtr .ActedAt}}</div>
               {{end}}
               {{if .Remarks}}
-              <div style="margin-top:4px; font-size:12.5px; color:var(--text); background:#fff; padding:5px 8px; border-radius:6px; border:1px solid var(--border);">
+              <div style="margin-top:4px; font-size:12.5px; color:var(--text); background:var(--surface-solid); padding:5px 8px; border-radius:6px; border:1px solid var(--border);">
                 <em>"{{.Remarks}}"</em>
               </div>
               {{end}}
@@ -297,6 +297,11 @@
               {{if .IsActive}}
               <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
                 <input type="checkbox" name="target_user_ids" value="{{.ID}}"/>
+                {{if .HasAvatar}}
+                <img src="/avatars/{{.AvatarPath}}" alt="{{.FullName}}" class="check-card-avatar-sm"/>
+                {{else}}
+                <div class="check-card-avatar-sm">{{initials .FullName}}</div>
+                {{end}}
                 <span><strong>{{.FullName}}</strong> ({{.Position}})</span>
               </label>
               {{end}}

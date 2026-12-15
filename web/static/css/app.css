@@ -549,8 +549,8 @@ textarea.form-control { min-height: 88px; resize: vertical; }
 
 .check-card {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 11px;
   padding: 11px 13px;
   border: 1.5px solid var(--border);
   border-radius: 10px;
@@ -558,6 +558,44 @@ textarea.form-control { min-height: 88px; resize: vertical; }
   cursor: pointer;
   transition: all 0.15s;
   position: relative;
+}
+.check-card-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--gold-border);
+  background: var(--accent-grad);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+}
+.check-card.checked .check-card-avatar {
+  border-color: var(--gold);
+}
+.check-card-avatar-sm {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--gold-border);
+  background: var(--accent-grad);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.check-card-info {
+  min-width: 0;
+  flex: 1;
 }
 .check-card:hover { border-color: var(--gold); background: var(--surface); }
 .check-card.checked {

@@ -35,7 +35,7 @@
 </div>
 
 <!-- Step 1: Official Template Download Guide -->
-<div class="card" style="border-color: var(--gold-border); background: linear-gradient(180deg, #fffdf7 0%, #ffffff 100%);">
+<div class="card" style="border-color: var(--gold-border); background: var(--surface);">
   <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
     <div>
       <span class="badge {{if eq .Data.DocType "WIP"}}badge-info{{else}}badge-gold{{end}}" style="margin-bottom:6px;">
@@ -143,7 +143,12 @@
         {{range .Data.Approvers}}
         <label class="check-card">
           <input type="checkbox" class="approver-check" name="approver_ids" value="{{.ID}}"/>
-          <div>
+          {{if .HasAvatar}}
+          <img src="/avatars/{{.AvatarPath}}" alt="{{.FullName}}" class="check-card-avatar"/>
+          {{else}}
+          <div class="check-card-avatar">{{initials .FullName}}</div>
+          {{end}}
+          <div class="check-card-info">
             <div class="check-card-title">{{.FullName}}</div>
             <div class="check-card-sub">{{.Position}}</div>
             <div class="check-card-sub">
@@ -172,8 +177,13 @@
         {{range .Data.AllUsers}}
         {{if .IsActive}}
         <label class="check-card final-approver-card">
-          <input type="radio" class="final-approver-radio" name="final_approver_id" value="{{.ID}}" required style="width:18px;height:18px;accent-color:var(--gold-dark);margin-top:2px;flex-shrink:0;cursor:pointer;"/>
-          <div>
+          <input type="radio" class="final-approver-radio" name="final_approver_id" value="{{.ID}}" required style="width:18px;height:18px;accent-color:var(--gold-dark);flex-shrink:0;cursor:pointer;"/>
+          {{if .HasAvatar}}
+          <img src="/avatars/{{.AvatarPath}}" alt="{{.FullName}}" class="check-card-avatar"/>
+          {{else}}
+          <div class="check-card-avatar">{{initials .FullName}}</div>
+          {{end}}
+          <div class="check-card-info">
             <div class="check-card-title">{{.FullName}}</div>
             <div class="check-card-sub">{{.Position}}</div>
             <div class="check-card-sub">

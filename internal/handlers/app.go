@@ -247,7 +247,7 @@ func (a *App) ListDepartments() []models.Department {
 func (a *App) ListApprovers() []models.User {
 	rows, err := a.DB.Query(`
 		SELECT u.id, u.employee_no, u.full_name, u.email, u.position,
-		       u.department_id, d.name, d.code, u.role, u.is_approver, u.signature_path, u.is_active
+		       u.department_id, d.name, d.code, u.role, u.is_approver, u.signature_path, COALESCE(u.avatar_path, ''), u.is_active
 		FROM users u
 		JOIN departments d ON d.id = u.department_id
 		WHERE u.is_active = 1 AND (u.is_approver = 1 OR u.role = 'dept_head')
@@ -263,7 +263,7 @@ func (a *App) ListApprovers() []models.User {
 		var u models.User
 		var isAp, isAct int
 		if err := rows.Scan(&u.ID, &u.EmployeeNo, &u.FullName, &u.Email, &u.Position,
-			&u.DepartmentID, &u.DepartmentName, &u.DepartmentCode, &u.Role, &isAp, &u.SignaturePath, &isAct); err == nil {
+			&u.DepartmentID, &u.DepartmentName, &u.DepartmentCode, &u.Role, &isAp, &u.SignaturePath, &u.AvatarPath, &isAct); err == nil {
 			u.FullName = models.FormatProperName(u.FullName)
 			u.Position = models.FormatProperPosition(u.Position)
 			u.IsApprover = isAp == 1
