@@ -165,6 +165,34 @@ CREATE TABLE IF NOT EXISTS registration_invites (
 	FOREIGN KEY (created_by) REFERENCES users(id)
 );
 
+CREATE TABLE IF NOT EXISTS form_attachments (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	form_no TEXT NOT NULL,
+	title TEXT NOT NULL,
+	category TEXT NOT NULL DEFAULT 'Form',
+	related_doc_no TEXT NOT NULL DEFAULT '',
+	revision_no TEXT NOT NULL DEFAULT '00',
+	description TEXT NOT NULL DEFAULT '',
+	file_name TEXT NOT NULL,
+	file_path TEXT NOT NULL,
+	file_size INTEGER NOT NULL DEFAULT 0,
+	mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+	uploaded_by INTEGER NOT NULL,
+	uploader_name TEXT NOT NULL,
+	uploader_position TEXT NOT NULL,
+	is_public_all INTEGER NOT NULL DEFAULT 1,
+	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	FOREIGN KEY (uploaded_by) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS form_attachment_recipients (
+	form_id INTEGER NOT NULL,
+	user_id INTEGER NOT NULL,
+	PRIMARY KEY (form_id, user_id),
+	FOREIGN KEY (form_id) REFERENCES form_attachments(id) ON DELETE CASCADE,
+	FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_sops_status ON sops(status);
 CREATE INDEX IF NOT EXISTS idx_sops_created_by ON sops(created_by);
 CREATE INDEX IF NOT EXISTS idx_sop_approvals_user ON sop_approvals(user_id, status);

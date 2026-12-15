@@ -1154,6 +1154,7 @@ type DashboardCounts struct {
 	MyApproved   int
 	MyDeptCopies int
 	AllDocuments int
+	FormsCount   int
 	UnreadNotifs int
 }
 
@@ -1189,6 +1190,17 @@ func (s *Service) GetDashboardCounts(user *models.User) DashboardCounts {
 			JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
 			WHERE s.status = 'APPROVED'
 		`, user.ID).Scan(&c.MyDeptCopies)
+	}
+
+	if user.IsAdmin() {
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM form_attachments`).Scan(&c.FormsCount)
+	} else {
+		_ = s.db.QueryRow(`
+			SELECT COUNT(DISTINCT f.id)
+			FROM form_attachments f
+			LEFT JOIN form_attachment_recipients r ON r.form_id = f.id AND r.user_id = ?
+			WHERE (f.is_public_all = 1 OR f.uploaded_by = ? OR r.user_id IS NOT NULL)
+		`, user.ID, user.ID).Scan(&c.FormsCount)
 	}
 
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0`, user.ID).Scan(&c.UnreadNotifs)

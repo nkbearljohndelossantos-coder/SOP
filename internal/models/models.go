@@ -313,3 +313,40 @@ func (inv *RegistrationInvite) UsageLabel() string {
 	}
 	return fmt.Sprintf("%d / %d used", inv.UseCount, inv.MaxUses)
 }
+
+type FormAttachment struct {
+	ID               int64     `json:"id"`
+	FormNo           string    `json:"form_no"`
+	Title            string    `json:"title"`
+	Category         string    `json:"category"` // "Form" or "Attachment"
+	RelatedDocNo     string    `json:"related_doc_no"`
+	RevisionNo       string    `json:"revision_no"`
+	Description      string    `json:"description"`
+	FileName         string    `json:"file_name"`
+	FilePath         string    `json:"file_path"`
+	FileSize         int64     `json:"file_size"`
+	MimeType         string    `json:"mime_type"`
+	UploadedBy       int64     `json:"uploaded_by"`
+	UploaderName     string    `json:"uploader_name"`
+	UploaderPosition string    `json:"uploader_position"`
+	IsPublicAll      bool      `json:"is_public_all"`
+	CreatedAt        time.Time `json:"created_at"`
+	Recipients       []User    `json:"recipients,omitempty"`
+}
+
+func (f *FormAttachment) SizeLabel() string {
+	const kb = 1024
+	const mb = 1024 * kb
+	if f.FileSize >= mb {
+		return fmt.Sprintf("%.1f MB", float64(f.FileSize)/float64(mb))
+	}
+	if f.FileSize >= kb {
+		return fmt.Sprintf("%.1f KB", float64(f.FileSize)/float64(kb))
+	}
+	return fmt.Sprintf("%d B", f.FileSize)
+}
+
+func (f *FormAttachment) CanPreviewInline() bool {
+	ext := strings.ToLower(f.FileName)
+	return strings.HasSuffix(ext, ".pdf") || strings.HasSuffix(ext, ".png") || strings.HasSuffix(ext, ".jpg") || strings.HasSuffix(ext, ".jpeg")
+}

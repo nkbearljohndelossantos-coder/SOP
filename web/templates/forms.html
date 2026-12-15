@@ -1,0 +1,154 @@
+{{define "content"}}
+<!-- Upload Form or Attachment Card -->
+<details class="card" style="border-color: var(--gold-border); padding:0;" open>
+  <summary class="card-header" style="background: var(--gold-light); cursor:pointer; list-style:none;">
+    <div>
+      <h3 class="card-title" style="color: var(--gold-dark);">+ Upload Form or Attachment</h3>
+      <div class="form-hint" style="margin:2px 0 0;">Upload controlled company forms, checklists, logs, or SOP/WIP attachments (PDF, Word, Excel, PowerPoint, PNG/JPG).</div>
+    </div>
+    <span class="btn btn-outline btn-sm">Toggle Form</span>
+  </summary>
+  <div class="card-body">
+    <form method="POST" action="/forms/upload" enctype="multipart/form-data">
+      <div class="form-group">
+        <label class="form-label">Select File (PDF, Word, Excel, PPT, PNG, JPG) *</label>
+        <div class="dropzone" style="padding:18px;">
+          <input type="file" name="attachment_file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg" required/>
+          <div class="dropzone-title" style="font-size:14.5px;">Tap or Drag &amp; Drop your Form or Attachment file here</div>
+          <div class="dropzone-sub">Maximum file size: 25 MB</div>
+          <div class="dropzone-file">
+            <span>Selected file:</span>
+            <span class="dropzone-filename">No file selected yet</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="category">Category *</label>
+          <select class="form-control" id="category" name="category">
+            <option value="Form">Form (Fillable / Record Form)</option>
+            <option value="Attachment">Attachment (SOP / WIP Reference)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="form_no">Form / Attachment No. *</label>
+          <input class="form-control" id="form_no" name="form_no" placeholder="e.g., FRM-QA-001 or ATT-PUR-01" required/>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="title">Title *</label>
+          <input class="form-control" id="title" name="title" placeholder="e.g., Supplier Qualification and Evaluation Form" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="related_doc_no">Related SOP / WIP No. (Optional)</label>
+          <input class="form-control" id="related_doc_no" name="related_doc_no" placeholder="e.g., SOP-PUR-001 or WIP-PROD-02"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="revision_no">Revision No.</label>
+          <input class="form-control" id="revision_no" name="revision_no" value="00" placeholder="00"/>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="description">Description / Notes (Optional)</label>
+          <input class="form-control" id="description" name="description" placeholder="Short description of when and how to use this form or attachment"/>
+        </div>
+      </div>
+
+      <div class="form-group" style="border-top:1px solid var(--border); padding-top:14px;">
+        <label class="form-label">Who Can Access This File?</label>
+        <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px;">
+          <label style="display:inline-flex; align-items:center; gap:7px; font-size:14px; font-weight:600; cursor:pointer;">
+            <input type="radio" name="visibility" value="all" checked onchange="document.getElementById('form-recipients-box').style.display='none';"/>
+            All Registered Users
+          </label>
+          <label style="display:inline-flex; align-items:center; gap:7px; font-size:14px; font-weight:600; cursor:pointer;">
+            <input type="radio" name="visibility" value="selected" onchange="document.getElementById('form-recipients-box').style.display='block';"/>
+            Selected Users Only
+          </label>
+        </div>
+        <div id="form-recipients-box" style="display:none; margin-top:10px;">
+          <div class="checklist-grid">
+            {{range .Data.AllUsers}}
+            {{if .IsActive}}
+            <label class="check-card">
+              <input type="checkbox" class="user-check" name="recipient_user_ids" value="{{.ID}}"/>
+              <div>
+                <div class="check-card-title">{{.FullName}}</div>
+                <div class="check-card-sub">{{.Position}}</div>
+              </div>
+            </label>
+            {{end}}
+            {{end}}
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-lg">Upload Form / Attachment</button>
+    </form>
+  </div>
+</details>
+
+<!-- Library List -->
+<div class="card">
+  <div class="card-header">
+    <form method="GET" action="/forms" style="display:flex; gap:8px; flex:1; max-width:520px; flex-wrap:wrap;">
+      <input type="hidden" name="category" value="{{.Data.Category}}"/>
+      <input type="text" name="q" value="{{.Data.Search}}" class="form-control" style="flex:1; min-width:200px;" placeholder="Search Form No., Title, Related SOP/WIP, or Uploader..."/>
+      <button type="submit" class="btn btn-navy">Search</button>
+    </form>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <a href="/forms{{if .Data.Search}}?q={{.Data.Search}}{{end}}" class="btn btn-sm {{if eq .Data.Category ""}}btn-navy{{else}}btn-outline{{end}}">All</a>
+      <a href="/forms?category=Form{{if .Data.Search}}&q={{.Data.Search}}{{end}}" class="btn btn-sm {{if eq .Data.Category "Form"}}btn-navy{{else}}btn-outline{{end}}">Forms</a>
+      <a href="/forms?category=Attachment{{if .Data.Search}}&q={{.Data.Search}}{{end}}" class="btn btn-sm {{if eq .Data.Category "Attachment"}}btn-navy{{else}}btn-outline{{end}}">Attachments</a>
+    </div>
+  </div>
+  <div class="card-body">
+    {{if .Data.Items}}
+    <div class="sop-list">
+      {{range .Data.Items}}
+      <div class="sop-item">
+        <div class="sop-item-main">
+          <div class="sop-item-top">
+            <span class="badge {{if eq .Category "Attachment"}}badge-info{{else}}badge-gold{{end}}">{{.Category}}</span>
+            <span class="sop-docno">{{.FormNo}}</span>
+            <span class="badge badge-muted">Rev {{.RevisionNo}}</span>
+            <span class="badge badge-muted">{{.SizeLabel}}</span>
+            {{if .IsPublicAll}}
+            <span class="badge badge-success">All Users</span>
+            {{else}}
+            <span class="badge badge-warning">Restricted Users</span>
+            {{end}}
+          </div>
+          <div class="sop-title-link" style="cursor:default;">{{.Title}}</div>
+          {{if .Description}}
+          <div style="font-size:13px; color:var(--text-secondary); margin-bottom:4px;">{{.Description}}</div>
+          {{end}}
+          <div class="sop-meta">
+            <span>File: <strong>{{.FileName}}</strong></span>
+            {{if .RelatedDocNo}}<span>Related SOP/WIP: <strong>{{.RelatedDocNo}}</strong></span>{{end}}
+            <span>Uploaded by: {{.UploaderName}} ({{.UploaderPosition}})</span>
+            <span>{{formatDateTime .CreatedAt}}</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          {{if .CanPreviewInline}}
+          <a href="/forms/{{.ID}}/file?inline=1" target="_blank" class="btn btn-outline btn-sm">Preview</a>
+          {{end}}
+          <a href="/forms/{{.ID}}/file" class="btn btn-primary btn-sm">Download</a>
+          {{if or (eq .UploadedBy $.User.ID) $.User.IsAdmin}}
+          <form method="POST" action="/forms/{{.ID}}/delete" onsubmit="return confirm('Delete this Form/Attachment permanently?');" style="display:inline;">
+            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+          </form>
+          {{end}}
+        </div>
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <div class="empty-state">
+      <h3>No Forms or Attachments Yet</h3>
+      <p>Use the upload section above to add controlled company forms, checklists, or SOP/WIP attachments.</p>
+    </div>
+    {{end}}
+  </div>
+</div>
+{{end}}

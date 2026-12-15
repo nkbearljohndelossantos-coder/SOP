@@ -13,6 +13,7 @@ type Config struct {
 	SignDir      string
 	UploadDir    string
 	PDFDir       string
+	FormsDir     string
 	BrowserPath  string
 	CompanyName  string
 	SecureCookie bool
@@ -41,12 +42,13 @@ func Load() (*Config, error) {
 		SignDir:      filepath.Join(absDataDir, "storage", "signatures"),
 		UploadDir:    filepath.Join(absDataDir, "storage", "uploads"),
 		PDFDir:       filepath.Join(absDataDir, "storage", "pdfs"),
+		FormsDir:     filepath.Join(absDataDir, "storage", "forms"),
 		BrowserPath:  findHeadlessBrowser(),
 		CompanyName:  "NKB MANUFACTURING CORPORATION",
 		SecureCookie: os.Getenv("SOP_SECURE_COOKIE") == "true",
 	}
 
-	for _, dir := range []string{cfg.DataDir, cfg.SignDir, cfg.UploadDir, cfg.PDFDir} {
+	for _, dir := range []string{cfg.DataDir, cfg.SignDir, cfg.UploadDir, cfg.PDFDir, cfg.FormsDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
 		}

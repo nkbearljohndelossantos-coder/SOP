@@ -89,6 +89,12 @@ func main() {
 	mux.HandleFunc("POST /sops/{id}/recipients", authSvc.RequireAuth(app.HandleSOPAddRecipients))
 	mux.HandleFunc("POST /sops/{id}/acknowledge", authSvc.RequireAuth(app.HandleSOPAcknowledge))
 
+	// Form & Attachments
+	mux.HandleFunc("GET /forms", authSvc.RequireAuth(app.HandleFormsPage))
+	mux.HandleFunc("POST /forms/upload", authSvc.RequireAuth(app.HandleFormsUpload))
+	mux.HandleFunc("GET /forms/{id}/file", authSvc.RequireAuth(app.HandleFormsFile))
+	mux.HandleFunc("POST /forms/{id}/delete", authSvc.RequireAuth(app.HandleFormsDelete))
+
 	// Admin routes
 	mux.HandleFunc("GET /admin", authSvc.RequireAdmin(app.HandleAdminPage))
 	mux.HandleFunc("POST /admin/invites", authSvc.RequireAdmin(app.HandleAdminCreateInvite))
