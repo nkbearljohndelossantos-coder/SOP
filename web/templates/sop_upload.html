@@ -1,7 +1,8 @@
 {{define "content"}}
 <div class="tabs">
-  <a href="/sops/upload" class="tab-item active">Submit New SOP (For Approval)</a>
-  <a href="/sops/upload-previous" class="tab-item">Upload Previous SOP (Already Approved &mdash; No Approval Needed)</a>
+  <a href="/sops/upload?type=SOP" class="tab-item {{if eq .Data.DocType "SOP"}}active{{end}}">Submit New SOP (For Approval)</a>
+  <a href="/sops/upload?type=WIP" class="tab-item {{if eq .Data.DocType "WIP"}}active{{end}}">Submit New WIP (Work Instruction Procedures)</a>
+  <a href="/sops/upload-previous" class="tab-item">Upload Previous SOP / WIP (No Approval Needed)</a>
 </div>
 
 {{if not .User.HasSignature}}
@@ -17,11 +18,19 @@
 <!-- Prominent Official Layout Notice -->
 <div class="alert alert-warning" style="background: var(--gold-light); border: 1.5px solid var(--gold); color: var(--navy);">
   <div>
+    {{if eq .Data.DocType "WIP"}}
+    <strong style="color: var(--gold-dark); font-size:15px;">&#9888; IMPORTANT NOTICE: Use Only the Official System WIP (Work Instruction Procedures) Layout</strong>
+    <div style="margin-top:4px; font-size:13.5px; color:var(--text);">
+      Before uploading, ensure your Microsoft Word (<code>.docx</code>) file is built from the <strong>Official NKB WIP Landscape Form</strong> downloaded from this System.
+      <strong>The System will automatically reject any other Word layout or custom format.</strong>
+    </div>
+    {{else}}
     <strong style="color: var(--gold-dark); font-size:15px;">&#9888; IMPORTANT NOTICE: Use Only the Official System SOP Layout</strong>
     <div style="margin-top:4px; font-size:13.5px; color:var(--text);">
       Before uploading, ensure your Microsoft Word (<code>.docx</code>) file is built from the <strong>Official NKB SOP Form</strong> downloaded from this System.
       <strong>The System will automatically reject any other Word layout or custom format.</strong>
     </div>
+    {{end}}
   </div>
 </div>
 
@@ -29,30 +38,45 @@
 <div class="card" style="border-color: var(--gold-border); background: linear-gradient(180deg, #fffdf7 0%, #ffffff 100%);">
   <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
     <div>
-      <span class="badge badge-gold" style="margin-bottom:6px;">OFFICIAL FORM ONLY</span>
+      <span class="badge {{if eq .Data.DocType "WIP"}}badge-info{{else}}badge-gold{{end}}" style="margin-bottom:6px;">
+        {{if eq .Data.DocType "WIP"}}OFFICIAL WIP FORM ONLY (LANDSCAPE){{else}}OFFICIAL SOP FORM ONLY (PORTRAIT){{end}}
+      </span>
+      {{if eq .Data.DocType "WIP"}}
+      <h3 style="margin:0 0 4px; font-size:16.5px;">Step 1: Download &amp; Use the Official NKB WIP Word Form (.docx)</h3>
+      <p style="margin:0; font-size:13.5px; color:var(--text-secondary);">
+        This System recognizes and accepts <strong>only the Official NKB WIP Form Template (.docx)</strong> (Landscape layout with Process, Operation Step, Acceptance Criteria &amp; Pictures).
+        Upon upload, it is automatically converted into a Landscape <strong>PDF</strong> and stamped with E-Signatures.
+      </p>
+      {{else}}
       <h3 style="margin:0 0 4px; font-size:16.5px;">Step 1: Download &amp; Use the Official NKB SOP Word Form (.docx)</h3>
       <p style="margin:0; font-size:13.5px; color:var(--text-secondary);">
         This System recognizes and accepts <strong>only the Official NKB SOP Form Template (.docx)</strong>.
         Upon upload, your Word file is automatically converted into a <strong>PDF</strong> and stamped with your E-Signature, Full Name, and Position, along with the selected Approvers.
       </p>
+      {{end}}
     </div>
-    <a href="/template/download" class="btn btn-navy">Download Official NKB Form (.docx)</a>
+    {{if eq .Data.DocType "WIP"}}
+    <a href="/template/download-wip" class="btn btn-navy">Download Official NKB WIP Form (.docx)</a>
+    {{else}}
+    <a href="/template/download" class="btn btn-navy">Download Official NKB SOP Form (.docx)</a>
+    {{end}}
   </div>
 </div>
 
 <form method="POST" action="/sops/upload" enctype="multipart/form-data">
+  <input type="hidden" name="doc_type" value="{{.Data.DocType}}"/>
   <!-- Step 2: Upload Word File & Metadata -->
   <div class="card">
     <div class="card-header">
-      <h3 class="card-title">Step 2: Upload Filled Official NKB Word File (.docx) &amp; Details</h3>
+      <h3 class="card-title">Step 2: Upload Filled Official NKB {{.Data.DocType}} Word File (.docx) &amp; Details</h3>
     </div>
     <div class="card-body">
       <div class="form-group">
-        <label class="form-label">Official NKB SOP Word File (.docx) *</label>
+        <label class="form-label">Official NKB {{.Data.DocType}} Word File (.docx) *</label>
         <div class="dropzone">
           <input type="file" name="sop_file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required/>
-          <div class="dropzone-title">Tap or Drag &amp; Drop your Official NKB .docx file here</div>
-          <div class="dropzone-sub">Only the Official NKB SOP Layout (.docx) from this System is accepted &mdash; automatically converted to PDF</div>
+          <div class="dropzone-title">Tap or Drag &amp; Drop your Official NKB {{.Data.DocType}} .docx file here</div>
+          <div class="dropzone-sub">Only the Official NKB {{.Data.DocType}} Layout (.docx) from this System is accepted &mdash; automatically converted to PDF</div>
           <div class="dropzone-file">
             <span>Selected file:</span>
             <span class="dropzone-filename">No file selected yet</span>
@@ -63,15 +87,22 @@
       <div class="form-grid">
         <div class="form-group">
           <label class="form-label" for="doc_no">Document No. *</label>
-          <input class="form-control" id="doc_no" name="doc_no" value="{{.Data.DefaultDoc}}" placeholder="e.g., SOP-QA-001" required/>
+          <input class="form-control" id="doc_no" name="doc_no" value="{{.Data.DefaultDoc}}" placeholder="{{if eq .Data.DocType "WIP"}}e.g., WIP-PROD-02{{else}}e.g., SOP-QA-001{{end}}" required/>
         </div>
         <div class="form-group">
           <label class="form-label" for="revision_no">Revision No. *</label>
           <input class="form-control" id="revision_no" name="revision_no" value="00" placeholder="00" required/>
         </div>
+        {{if eq .Data.DocType "WIP"}}
         <div class="form-group full">
-          <label class="form-label" for="title">SOP Title *</label>
-          <input class="form-control" id="title" name="title" placeholder="e.g., SUPPLIER QUALIFICATION AND EVALUATION PROCEDURE" required/>
+          <label class="form-label" for="related_sop">Related SOP *</label>
+          <input class="form-control" id="related_sop" name="related_sop" placeholder="e.g., SOP-PROD-02 Rev.01" required/>
+          <div class="form-hint">Printed right beneath Document No. inside the repeating Work Instruction Procedures header.</div>
+        </div>
+        {{end}}
+        <div class="form-group full">
+          <label class="form-label" for="title">{{.Data.DocType}} Title *</label>
+          <input class="form-control" id="title" name="title" placeholder="{{if eq .Data.DocType "WIP"}}e.g., GOWNING{{else}}e.g., SUPPLIER QUALIFICATION AND EVALUATION PROCEDURE{{end}}" required/>
           <div class="form-hint">Displayed in bold uppercase inside the repeating NKB Header on every PDF page.</div>
         </div>
         <div class="form-group">

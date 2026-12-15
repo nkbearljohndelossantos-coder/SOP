@@ -6,10 +6,11 @@
   <div class="card-body" style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap;">
     <div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+        <span class="badge {{if $sop.IsWIP}}badge-info{{else}}badge-gold{{end}}">{{$sop.DocType}}</span>
         <span class="sop-docno">{{$sop.DocNo}}</span>
         <span class="badge {{statusClass $sop.Status}}">{{$sop.StatusLabel}}</span>
         {{if $sop.IsPrevious}}
-        <span class="badge badge-gold">Previous SOP (Direct Copy)</span>
+        <span class="badge badge-gold">Previous {{$sop.DocType}} (Direct Copy)</span>
         {{else}}
         <span class="badge badge-info">{{$sop.SignedCount}} / {{$sop.TotalApprovers}} Approved</span>
         {{end}}
@@ -18,6 +19,7 @@
       <h2 style="margin:0 0 6px; font-size:20px;">{{$sop.Title}}</h2>
       <div class="sop-meta">
         <span><strong>Prepared By:</strong> {{$sop.CreatorName}} ({{$sop.CreatorPosition}})</span>
+        {{if $sop.RelatedSOP}}<span><strong>Related SOP:</strong> {{$sop.RelatedSOP}}</span>{{end}}
         {{if $sop.IssueDate}}<span><strong>Issue Date:</strong> {{$sop.IssueDate}}</span>{{end}}
         <span><strong>Effective Date:</strong> {{if $sop.EffectiveDate}}{{$sop.EffectiveDate}}{{else}}<em>Pending Final Approval</em>{{end}}</span>
         <span><strong>Supersedes:</strong> {{$sop.Supersedes}}</span>
@@ -137,7 +139,7 @@
       </div>
       <div class="card-body">
         <div class="alert alert-warning" style="margin-bottom:12px; font-size:13px;">
-          <strong>Reminder:</strong> Always use the <strong>Official NKB SOP Word Layout (.docx)</strong> from this System for your revised file. Download your previous Word file above or get a fresh copy of the <a href="/template/download" style="font-weight:700; text-decoration:underline;">Official NKB Form</a>.
+          <strong>Reminder:</strong> Always use the <strong>Official NKB {{$sop.DocType}} Word Layout (.docx)</strong> from this System for your revised file. Download your previous Word file above or get a fresh copy of the <a href="{{if $sop.IsWIP}}/template/download-wip{{else}}/template/download{{end}}" style="font-weight:700; text-decoration:underline;">Official NKB {{$sop.DocType}} Form</a>.
         </div>
         <form method="POST" action="/sops/{{$sop.ID}}/resubmit" enctype="multipart/form-data">
           <div class="form-group">

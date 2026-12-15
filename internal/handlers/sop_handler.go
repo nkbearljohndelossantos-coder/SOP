@@ -25,7 +25,7 @@ func (a *App) HandleDownloadOfficialTemplate(w http.ResponseWriter, r *http.Requ
 		EffectiveDate: "",
 	})
 	if err != nil {
-		http.Error(w, "Failed to generate official NKB template", http.StatusInternalServerError)
+		http.Error(w, "Failed to generate official NKB SOP template", http.StatusInternalServerError)
 		return
 	}
 
@@ -35,21 +35,57 @@ func (a *App) HandleDownloadOfficialTemplate(w http.ResponseWriter, r *http.Requ
 	_, _ = w.Write(data)
 }
 
+func (a *App) HandleDownloadOfficialWIPTemplate(w http.ResponseWriter, r *http.Request) {
+	data, err := docx.GenerateOfficialWIPTemplate(a.LogoPNG, docx.WIPTemplateDefaults{
+		Title:      "[ENTER WIP TITLE HERE]",
+		DocNo:      "WIP-",
+		RelatedSOP: "SOP-",
+		RevisionNo: "00",
+		Supersedes: "nil",
+	})
+	if err != nil {
+		http.Error(w, "Failed to generate official NKB WIP template", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+	w.Header().Set("Content-Disposition", `attachment; filename="NKB_Official_WIP_Form.docx"`)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	_, _ = w.Write(data)
+}
+
 func (a *App) HandleSOPList(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r)
 	tab := r.URL.Query().Get("tab")
 	if tab == "" {
-		tab = "my_dept"
+		if u.IsAdmin() {
+			tab = "all_admin"
+		} else {
+			tab = "my_dept"
+		}
 	}
 	if tab == "all_admin" && !u.IsAdmin() {
 		tab = "my_dept"
 	}
 	search := r.URL.Query().Get("q")
+	docFilter := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("type")))
 
 	sops, err := a.Workflow.ListSOPsForUser(u, tab, search)
 	if err != nil {
 		a.setFlashError(w, err.Error())
 		sops = nil
+	}
+
+	if docFilter == models.DocTypeSOP || docFilter == models.DocTypeWIP {
+		filtered := make([]models.SOP, 0, len(sops))
+		for _, item := range sops {
+			if strings.EqualFold(item.DocType, docFilter) {
+				filtered = append(filtered, item)
+			}
+		}
+		sops = filtered
+	} else {
+		docFilter = ""
 	}
 
 	activeNav := "sops"
@@ -58,25 +94,35 @@ func (a *App) HandleSOPList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.render(w, r, "sops.html", PageData{
-		Title:     "SOP Library & Tracking",
+		Title:     "SOP & WIP Library",
 		ActiveNav: activeNav,
 		Data: map[string]any{
-			"Tab":    tab,
-			"Search": search,
-			"SOPs":   sops,
+			"Tab":       tab,
+			"Search":    search,
+			"DocFilter": docFilter,
+			"SOPs":      sops,
 		},
 	})
 }
 
 func (a *App) HandleSOPUploadPage(w http.ResponseWriter, r *http.Request) {
+	docType := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("type")))
+	if docType != models.DocTypeWIP {
+		docType = models.DocTypeSOP
+	}
+	defaultDoc := "SOP-"
+	if docType == models.DocTypeWIP {
+		defaultDoc = "WIP-"
+	}
 	a.render(w, r, "sop_upload.html", PageData{
-		Title:     "Upload SOP (Official NKB Form)",
+		Title:     "Upload SOP / WIP (Official NKB Form)",
 		ActiveNav: "upload",
 		Data: map[string]any{
+			"DocType":     docType,
 			"Approvers":   a.ListApprovers(),
 			"AllUsers":    a.ListAllUsers(),
 			"DefaultDate": time.Now().Format("January 2, 2006"),
-			"DefaultDoc":  "SOP-",
+			"DefaultDoc":  defaultDoc,
 		},
 	})
 }
@@ -120,9 +166,15 @@ func (a *App) HandleSOPUploadSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	finalApproverID, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("final_approver_id")), 10, 64)
+	docType := strings.ToUpper(strings.TrimSpace(r.FormValue("doc_type")))
+	if docType != models.DocTypeWIP {
+		docType = models.DocTypeSOP
+	}
 
 	sop, err := a.Workflow.SubmitSOP(u, workflow.SubmitInput{
+		DocType:         docType,
 		DocNo:           r.FormValue("doc_no"),
+		RelatedSOP:      r.FormValue("related_sop"),
 		Title:           r.FormValue("title"),
 		RevisionNo:      r.FormValue("revision_no"),
 		Supersedes:      r.FormValue("supersedes"),
@@ -136,11 +188,15 @@ func (a *App) HandleSOPUploadSubmit(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		a.setFlashError(w, err.Error())
-		http.Redirect(w, r, "/sops/upload", http.StatusSeeOther)
+		redir := "/sops/upload"
+		if docType == models.DocTypeWIP {
+			redir = "/sops/upload?type=WIP"
+		}
+		http.Redirect(w, r, redir, http.StatusSeeOther)
 		return
 	}
 
-	a.setFlashSuccess(w, fmt.Sprintf("SOP %s uploaded, converted to Official NKB PDF with your E-Signature, and routed for Department Head approval!", sop.DocNo))
+	a.setFlashSuccess(w, fmt.Sprintf("%s %s uploaded, converted to Official NKB PDF with your E-Signature, and routed for approval!", sop.DocType, sop.DocNo))
 	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sop.ID), http.StatusSeeOther)
 }
 
@@ -181,7 +237,9 @@ func (a *App) HandleSOPUploadPreviousSubmit(w http.ResponseWriter, r *http.Reque
 	targetUserIDs := parseInt64Slice(r.Form["target_user_ids"])
 
 	sop, err := a.Workflow.SubmitPreviousSOP(u, workflow.SubmitPreviousInput{
+		DocType:         r.FormValue("doc_type"),
 		DocNo:           r.FormValue("doc_no"),
+		RelatedSOP:      r.FormValue("related_sop"),
 		Title:           r.FormValue("title"),
 		RevisionNo:      r.FormValue("revision_no"),
 		Supersedes:      r.FormValue("supersedes"),

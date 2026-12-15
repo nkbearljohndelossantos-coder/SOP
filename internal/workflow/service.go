@@ -46,7 +46,9 @@ func NewService(db *sql.DB, renderer *pdfengine.Renderer, uploadDir, pdfDir stri
 }
 
 type SubmitInput struct {
+	DocType         string // "SOP" or "WIP"
 	DocNo           string
+	RelatedSOP      string
 	Title           string
 	RevisionNo      string
 	Supersedes      string
@@ -69,6 +71,11 @@ func (s *Service) SubmitSOP(sender *models.User, in SubmitInput) (*models.SOP, e
 		return nil, ErrNoFinalApprover
 	}
 
+	docType := models.DocTypeSOP
+	if strings.EqualFold(strings.TrimSpace(in.DocType), models.DocTypeWIP) {
+		docType = models.DocTypeWIP
+	}
+
 	// Build ordered chain: optional checked Approvers first, followed by Final Approver last (deduplicated).
 	var chainIDs []int64
 	for _, id := range dedupeInt64(in.ApproverIDs) {
@@ -82,10 +89,17 @@ func (s *Service) SubmitSOP(sender *models.User, in SubmitInput) (*models.SOP, e
 	in.ApproverIDs = chainIDs
 	in.TargetUserIDs = chainIDs
 
-	// Strictly verify official NKB Word template
-	if _, err := docx.ValidateOfficialTemplate(in.FileBytes); err != nil {
-		s.logAudit(&sender.ID, sender.FullName, nil, in.DocNo, "TEMPLATE_REJECTED", fmt.Sprintf("File %s rejected: %v", in.FileName, err), in.IPAddress)
-		return nil, err
+	// Strictly verify official NKB Word template matching the selected Document Type (SOP or WIP)
+	if docType == models.DocTypeWIP {
+		if _, err := docx.ValidateOfficialWIPTemplate(in.FileBytes); err != nil {
+			s.logAudit(&sender.ID, sender.FullName, nil, in.DocNo, "WIP_TEMPLATE_REJECTED", fmt.Sprintf("File %s rejected: %v", in.FileName, err), in.IPAddress)
+			return nil, err
+		}
+	} else {
+		if _, err := docx.ValidateOfficialTemplate(in.FileBytes); err != nil {
+			s.logAudit(&sender.ID, sender.FullName, nil, in.DocNo, "TEMPLATE_REJECTED", fmt.Sprintf("File %s rejected: %v", in.FileName, err), in.IPAddress)
+			return nil, err
+		}
 	}
 
 	parsed, err := docx.ParseToHTML(in.FileBytes)
@@ -98,7 +112,16 @@ func (s *Service) SubmitSOP(sender *models.User, in SubmitInput) (*models.SOP, e
 		docNo = parsed.DocNoHint
 	}
 	if docNo == "" {
-		docNo = fmt.Sprintf("SOP-%s-%03d", sender.DepartmentCode, time.Now().Unix()%1000)
+		prefix := "SOP"
+		if docType == models.DocTypeWIP {
+			prefix = "WIP"
+		}
+		docNo = fmt.Sprintf("%s-%s-%03d", prefix, sender.DepartmentCode, time.Now().Unix()%1000)
+	}
+
+	relatedSOP := strings.TrimSpace(in.RelatedSOP)
+	if relatedSOP == "" && docType == models.DocTypeWIP {
+		relatedSOP = parsed.RelatedSOPHint
 	}
 
 	title := strings.TrimSpace(in.Title)
@@ -158,12 +181,12 @@ func (s *Service) SubmitSOP(sender *models.User, in SubmitInput) (*models.SOP, e
 
 	res, err := tx.Exec(`
 		INSERT INTO sops (
-			doc_no, title, revision_no, supersedes, issue_date, effective_date, reason_of_changes,
+			doc_type, doc_no, related_sop, title, revision_no, supersedes, issue_date, effective_date, reason_of_changes,
 			source_file_name, source_file_path, owner_department_id, created_by,
 			creator_name_snapshot, creator_position_snapshot, creator_dept_snapshot, creator_sign_snapshot,
 			submitted_at, status, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, docNo, title, revNo, supersedes, issueDate, effDate, reason,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, docType, docNo, relatedSOP, title, revNo, supersedes, issueDate, effDate, reason,
 		in.FileName, safeName, sender.DepartmentID, sender.ID,
 		sender.FullName, sender.Position, sender.DepartmentName, sender.SignaturePath,
 		now, models.SOPStatusPending, now, now)
@@ -236,9 +259,16 @@ func (s *Service) ResubmitSOP(sender *models.User, sopID int64, in SubmitInput) 
 		return nil, ErrNotReturned
 	}
 
-	if _, err := docx.ValidateOfficialTemplate(in.FileBytes); err != nil {
-		s.logAudit(&sender.ID, sender.FullName, &sopID, sop.DocNo, "TEMPLATE_REJECTED", fmt.Sprintf("Resubmit file %s rejected: %v", in.FileName, err), in.IPAddress)
-		return nil, err
+	if sop.IsWIP() {
+		if _, err := docx.ValidateOfficialWIPTemplate(in.FileBytes); err != nil {
+			s.logAudit(&sender.ID, sender.FullName, &sopID, sop.DocNo, "WIP_TEMPLATE_REJECTED", fmt.Sprintf("Resubmit file %s rejected: %v", in.FileName, err), in.IPAddress)
+			return nil, err
+		}
+	} else {
+		if _, err := docx.ValidateOfficialTemplate(in.FileBytes); err != nil {
+			s.logAudit(&sender.ID, sender.FullName, &sopID, sop.DocNo, "TEMPLATE_REJECTED", fmt.Sprintf("Resubmit file %s rejected: %v", in.FileName, err), in.IPAddress)
+			return nil, err
+		}
 	}
 
 	parsed, err := docx.ParseToHTML(in.FileBytes)
@@ -614,7 +644,9 @@ func (s *Service) RegeneratePDF(sopID int64, preParsedBodyHTML string) error {
 	}
 
 	pdfBytes, shaHex, err := s.renderer.RenderPDF(pdfengine.RenderInput{
+		DocType:       sop.DocType,
 		DocNo:         sop.DocNo,
+		RelatedSOP:    sop.RelatedSOP,
 		Title:         sop.Title,
 		RevisionNo:    sop.RevisionNo,
 		Supersedes:    sop.Supersedes,
@@ -702,7 +734,9 @@ func (s *Service) ActiveApprovalStep(sop *models.SOP) *models.SOPApproval {
 }
 
 type SubmitPreviousInput struct {
+	DocType         string // "SOP" or "WIP"
 	DocNo           string
+	RelatedSOP      string
 	Title           string
 	RevisionNo      string
 	Supersedes      string
@@ -715,7 +749,7 @@ type SubmitPreviousInput struct {
 	IPAddress       string
 }
 
-// SubmitPreviousSOP uploads an already-approved legacy/previous SOP (.pdf or .docx)
+// SubmitPreviousSOP uploads an already-approved legacy/previous SOP or WIP (.pdf or .docx)
 // directly as APPROVED (no approval chain needed) and distributes copies exclusively
 // to the selected target recipient users.
 func (s *Service) SubmitPreviousSOP(sender *models.User, in SubmitPreviousInput) (*models.SOP, error) {
@@ -724,14 +758,20 @@ func (s *Service) SubmitPreviousSOP(sender *models.User, in SubmitPreviousInput)
 		return nil, ErrNoTargets
 	}
 
+	docType := models.DocTypeSOP
+	if strings.EqualFold(strings.TrimSpace(in.DocType), models.DocTypeWIP) {
+		docType = models.DocTypeWIP
+	}
+
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
-		return nil, errors.New("please enter the SOP Title")
+		return nil, errors.New("please enter the Document Title")
 	}
 	docNo := strings.TrimSpace(in.DocNo)
 	if docNo == "" {
-		docNo = fmt.Sprintf("SOP-PREV-%03d", time.Now().Unix()%1000)
+		docNo = fmt.Sprintf("%s-PREV-%03d", docType, time.Now().Unix()%1000)
 	}
+	relatedSOP := strings.TrimSpace(in.RelatedSOP)
 	revNo := strings.TrimSpace(in.RevisionNo)
 	if revNo == "" {
 		revNo = "00"
@@ -785,7 +825,9 @@ func (s *Service) SubmitPreviousSOP(sender *models.User, in SubmitPreviousInput)
 		}
 		var err2 error
 		pdfBytes, shaHex, err2 = s.renderer.RenderPDF(pdfengine.RenderInput{
+			DocType:       docType,
 			DocNo:         docNo,
+			RelatedSOP:    relatedSOP,
 			Title:         title,
 			RevisionNo:    revNo,
 			Supersedes:    supersedes,
@@ -813,13 +855,13 @@ func (s *Service) SubmitPreviousSOP(sender *models.User, in SubmitPreviousInput)
 
 	res, err := tx.Exec(`
 		INSERT INTO sops (
-			doc_no, title, revision_no, supersedes, issue_date, effective_date, reason_of_changes,
+			doc_type, doc_no, related_sop, title, revision_no, supersedes, issue_date, effective_date, reason_of_changes,
 			source_file_name, source_file_path, current_pdf_path, pdf_sha256,
 			owner_department_id, created_by,
 			creator_name_snapshot, creator_position_snapshot, creator_dept_snapshot, creator_sign_snapshot,
 			submitted_at, status, is_previous, approved_at, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-	`, docNo, title, revNo, supersedes, issueDate, effDate, reason,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+	`, docType, docNo, relatedSOP, title, revNo, supersedes, issueDate, effDate, reason,
 		in.FileName, safeSrcName, pdfName, shaHex,
 		sender.DepartmentID, sender.ID,
 		sender.FullName, sender.Position, sender.DepartmentName, sender.SignaturePath,
@@ -887,7 +929,7 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 	var approvedAt sql.NullTime
 	var isPrev int
 	err := s.db.QueryRow(`
-		SELECT s.id, s.doc_no, s.title, s.revision_no, s.supersedes, s.issue_date, s.effective_date,
+		SELECT s.id, COALESCE(NULLIF(s.doc_type, ''), 'SOP'), s.doc_no, COALESCE(s.related_sop, ''), s.title, s.revision_no, s.supersedes, s.issue_date, s.effective_date,
 		       s.reason_of_changes, s.source_file_name, s.source_file_path, s.current_pdf_path, s.pdf_sha256,
 		       s.owner_department_id, d.name, s.created_by,
 		       s.creator_name_snapshot, s.creator_position_snapshot, s.creator_dept_snapshot, s.creator_sign_snapshot,
@@ -896,7 +938,7 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 		JOIN departments d ON d.id = s.owner_department_id
 		WHERE s.id = ?
 	`, id).Scan(
-		&sop.ID, &sop.DocNo, &sop.Title, &sop.RevisionNo, &sop.Supersedes, &sop.IssueDate, &sop.EffectiveDate,
+		&sop.ID, &sop.DocType, &sop.DocNo, &sop.RelatedSOP, &sop.Title, &sop.RevisionNo, &sop.Supersedes, &sop.IssueDate, &sop.EffectiveDate,
 		&sop.ReasonOfChanges, &sop.SourceFileName, &sop.SourceFilePath, &sop.CurrentPDFPath, &sop.PDFSHA256,
 		&sop.OwnerDepartmentID, &sop.OwnerDepartmentName, &sop.CreatedBy,
 		&sop.CreatorName, &sop.CreatorPosition, &sop.CreatorDeptName, &sop.CreatorSignPath,
@@ -1057,17 +1099,21 @@ func (s *Service) ListSOPsForUser(user *models.User, tab, search string) ([]mode
 			return nil, ErrNotAllowed
 		}
 		query = baseSelect + ` WHERE 1=1`
-	default: // "my_dept" / "my_copies" — STRICT USER-ONLY COPY ISOLATION!
-		query = baseSelect + `
-			JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-			WHERE s.status = 'APPROVED'
-		`
-		args = append(args, user.ID)
+	default: // "my_dept" / "my_copies" — Admin sees ALL SOPs/WIPs; regular users strictly see ONLY copies sent to them!
+		if user.IsAdmin() {
+			query = baseSelect + ` WHERE 1=1`
+		} else {
+			query = baseSelect + `
+				JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
+				WHERE s.status = 'APPROVED'
+			`
+			args = append(args, user.ID)
+		}
 	}
 
 	if search != "" {
-		query += ` AND (LOWER(s.doc_no) LIKE ? OR LOWER(s.title) LIKE ? OR LOWER(s.creator_name_snapshot) LIKE ?)`
-		args = append(args, like, like, like)
+		query += ` AND (LOWER(s.doc_no) LIKE ? OR LOWER(s.title) LIKE ? OR LOWER(s.creator_name_snapshot) LIKE ? OR LOWER(COALESCE(s.related_sop,'')) LIKE ?)`
+		args = append(args, like, like, like, like)
 	}
 	query += ` ORDER BY s.updated_at DESC`
 
@@ -1107,6 +1153,7 @@ type DashboardCounts struct {
 	MyPending    int
 	MyApproved   int
 	MyDeptCopies int
+	AllDocuments int
 	UnreadNotifs int
 }
 
@@ -1132,12 +1179,17 @@ func (s *Service) GetDashboardCounts(user *models.User) DashboardCounts {
 		WHERE s.status = 'APPROVED' AND (s.created_by = ? OR a.id IS NOT NULL)
 	`, user.ID, user.ID).Scan(&c.MyApproved)
 
-	_ = s.db.QueryRow(`
-		SELECT COUNT(DISTINCT s.id)
-		FROM sops s
-		JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
-		WHERE s.status = 'APPROVED'
-	`, user.ID).Scan(&c.MyDeptCopies)
+	if user.IsAdmin() {
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sops`).Scan(&c.AllDocuments)
+		c.MyDeptCopies = c.AllDocuments
+	} else {
+		_ = s.db.QueryRow(`
+			SELECT COUNT(DISTINCT s.id)
+			FROM sops s
+			JOIN sop_user_recipients sr ON sr.sop_id = s.id AND sr.user_id = ?
+			WHERE s.status = 'APPROVED'
+		`, user.ID).Scan(&c.MyDeptCopies)
+	}
 
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0`, user.ID).Scan(&c.UnreadNotifs)
 	return c

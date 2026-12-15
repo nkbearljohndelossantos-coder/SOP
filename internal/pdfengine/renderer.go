@@ -32,7 +32,9 @@ type Signatory struct {
 }
 
 type RenderInput struct {
+	DocType       string // "SOP" (Portrait) or "WIP" (Landscape)
 	DocNo         string
+	RelatedSOP    string
 	Title         string
 	RevisionNo    string
 	Supersedes    string
@@ -112,20 +114,32 @@ func (r *Renderer) RenderPDF(in RenderInput) ([]byte, string, error) {
 	printCtx, timeoutCancel := context.WithTimeout(ctx, 45*time.Second)
 	defer timeoutCancel()
 
+	isWIP := strings.EqualFold(strings.TrimSpace(in.DocType), "WIP")
 	tTrue := true
 	tFalse := false
+	paperW := 8.5
+	paperH := 11.0
 	mTop := 1.52
 	mBottom := 0.68
 	mLeft := 0.65
 	mRight := 0.65
+	if isWIP {
+		// Landscape US Letter matching official NKB Work Instruction Procedures layout
+		paperW = 11.0
+		paperH = 8.5
+		mTop = 1.48
+		mBottom = 0.62
+		mLeft = 0.45
+		mRight = 0.45
+	}
 
 	pdfRes, err := chromedp.Call(printCtx, page.PrintToPDF, page.PrintToPDFParams{
 		PrintBackground:     &tTrue,
 		DisplayHeaderFooter: &tTrue,
 		HeaderTemplate:      headerTmpl,
 		FooterTemplate:      footerTmpl,
-		PaperWidth:          8.5,
-		PaperHeight:         11.0,
+		PaperWidth:          paperW,
+		PaperHeight:         paperH,
 		MarginTop:           &mTop,
 		MarginBottom:        &mBottom,
 		MarginLeft:          &mLeft,
@@ -142,6 +156,9 @@ func (r *Renderer) RenderPDF(in RenderInput) ([]byte, string, error) {
 }
 
 func (r *Renderer) buildHeaderTemplate(in RenderInput) string {
+	if strings.EqualFold(strings.TrimSpace(in.DocType), "WIP") {
+		return r.buildWIPHeaderTemplate(in)
+	}
 	title := strings.ToUpper(strings.TrimSpace(in.Title))
 	if title == "" {
 		title = "STANDARD OPERATING PROCEDURE"
@@ -223,6 +240,93 @@ func (r *Renderer) buildHeaderTemplate(in RenderInput) string {
 	)
 }
 
+func (r *Renderer) buildWIPHeaderTemplate(in RenderInput) string {
+	title := strings.ToUpper(strings.TrimSpace(in.Title))
+	if title == "" {
+		title = "WORK INSTRUCTION PROCEDURES"
+	}
+	docNo := strings.TrimSpace(in.DocNo)
+	if docNo == "" {
+		docNo = "WIP-"
+	}
+	relatedSOP := strings.TrimSpace(in.RelatedSOP)
+	if relatedSOP == "" {
+		relatedSOP = "N/A"
+	}
+	revNo := strings.TrimSpace(in.RevisionNo)
+	if revNo == "" {
+		revNo = "00"
+	}
+	supersedes := strings.TrimSpace(in.Supersedes)
+	if supersedes == "" {
+		supersedes = "nil"
+	}
+	issueDate := strings.TrimSpace(in.IssueDate)
+	effDate := strings.TrimSpace(in.EffectiveDate)
+
+	return fmt.Sprintf(`
+<div style="width:100%%; padding: 0 0.45in; box-sizing: border-box; font-family: Calibri, 'Segoe UI', Arial, sans-serif; -webkit-print-color-adjust: exact;">
+  <table style="width:100%%; border-collapse: collapse; table-layout: fixed; border: 1px solid #222222; color: #111111;">
+    <colgroup>
+      <col style="width: 26%%;"/>
+      <col style="width: 17%%;"/>
+      <col style="width: 33%%;"/>
+      <col style="width: 24%%;"/>
+    </colgroup>
+    <tr>
+      <td rowspan="5" style="border: 1px solid #222222; text-align: center; vertical-align: middle; padding: 4px 8px;">
+        <img src="%s" style="max-width: 100%%; max-height: 78px; object-fit: contain; display: block; margin: 0 auto;"/>
+      </td>
+      <td colspan="3" style="border: 1px solid #222222; text-align: center; vertical-align: middle; font-size: 10.5pt; font-weight: 700; padding: 3px 6px; letter-spacing: 0.3px;">
+        WORK INSTRUCTION PROCEDURES
+      </td>
+    </tr>
+    <tr>
+      <td rowspan="4" style="border: 1px solid #222222; text-align: center; vertical-align: middle; font-size: 9.8pt; font-weight: 700; padding: 5px 6px; line-height: 1.25;">
+        %s
+      </td>
+      <td style="border: 1px solid #222222; padding: 2px 7px; font-size: 8.5pt; line-height: 1.25;">
+        <strong>Document No.:</strong> %s
+      </td>
+      <td rowspan="2" style="border: 1px solid #222222; padding: 2px 7px; font-size: 8.5pt; line-height: 1.25; vertical-align: top;">
+        <div style="font-weight: 700;">Revision No.:</div>
+        <div style="text-align: center; font-weight: 500; margin-top: 2px;">%s</div>
+      </td>
+    </tr>
+    <tr>
+      <td style="border: 1px solid #222222; padding: 2px 7px; font-size: 8.5pt; line-height: 1.25;">
+        <strong>Related SOP:</strong> %s
+      </td>
+    </tr>
+    <tr>
+      <td style="border: 1px solid #222222; padding: 2px 7px; font-size: 8.5pt; line-height: 1.25;">
+        <strong>Supersedes:</strong> %s
+      </td>
+      <td style="border: 1px solid #222222; padding: 2px 7px; font-size: 8.5pt; line-height: 1.25;">
+        <strong>Issue Date:</strong> %s
+      </td>
+    </tr>
+    <tr>
+      <td style="border: 1px solid #222222; padding: 2px 7px; font-size: 8.5pt; line-height: 1.25;">
+        <strong>Page:</strong> <span class="pageNumber"></span> of <span class="totalPages"></span>
+      </td>
+      <td style="border: 1px solid #222222; padding: 2px 7px; font-size: 8.5pt; line-height: 1.25;">
+        <strong>Effective Date:</strong> %s
+      </td>
+    </tr>
+  </table>
+</div>`,
+		r.logoDataURI,
+		html.EscapeString(title),
+		html.EscapeString(docNo),
+		html.EscapeString(revNo),
+		html.EscapeString(relatedSOP),
+		html.EscapeString(supersedes),
+		html.EscapeString(issueDate),
+		html.EscapeString(effDate),
+	)
+}
+
 func (r *Renderer) buildFooterTemplate(in RenderInput) string {
 	statusNote := "Controlled Electronic Copy"
 	switch in.Status {
@@ -236,11 +340,16 @@ func (r *Renderer) buildFooterTemplate(in RenderInput) string {
 		statusNote = "SUPERSEDED — ARCHIVED COPY"
 	}
 
+	padX := "0.65in"
+	if strings.EqualFold(strings.TrimSpace(in.DocType), "WIP") {
+		padX = "0.45in"
+	}
+
 	return fmt.Sprintf(`
-<div style="width:100%%; padding: 0 0.65in; box-sizing: border-box; font-family: Calibri, 'Segoe UI', Arial, sans-serif; display: flex; justify-content: space-between; align-items: center; -webkit-print-color-adjust: exact;">
+<div style="width:100%%; padding: 0 %s; box-sizing: border-box; font-family: Calibri, 'Segoe UI', Arial, sans-serif; display: flex; justify-content: space-between; align-items: center; -webkit-print-color-adjust: exact;">
   <span style="color: #0070C0; font-style: italic; font-size: 9.5pt;">Confidential and Proprietary</span>
   <span style="color: #64748B; font-size: 7.5pt; font-weight: 600; letter-spacing: 0.3px;">%s</span>
-</div>`, html.EscapeString(statusNote))
+</div>`, padX, html.EscapeString(statusNote))
 }
 
 func (r *Renderer) buildBodyHTML(in RenderInput) string {
@@ -300,6 +409,31 @@ func (r *Renderer) buildBodyHTML(in RenderInput) string {
     font-weight: 700;
     text-align: center;
     background: #FFFFFF;
+  }
+  body.doc-wip table.sop-table thead th {
+    background: #BFBFBF;
+    color: #111111;
+    font-size: 9.8pt;
+    padding: 6px 8px;
+  }
+  body.doc-wip table.sop-table td {
+    text-align: center;
+    padding: 7px 8px;
+  }
+  body.doc-wip table.sop-table td .sop-inline-img {
+    display: inline-block;
+    vertical-align: middle;
+    max-height: 120px;
+    max-width: 47%%;
+    margin: 3px;
+    object-fit: contain;
+  }
+  body.doc-wip table.sop-table td p:only-child .sop-inline-img:only-child {
+    max-width: 96%%;
+    max-height: 145px;
+  }
+  body.doc-wip table.sop-table td p {
+    margin: 2px 0;
   }
   table.sop-table td p,
   table.sop-table th p {
@@ -413,13 +547,20 @@ func (r *Renderer) buildBodyHTML(in RenderInput) string {
   }
 </style>
 </head>
-<body>
+<body class="%s">
   <div class="sop-body-content">
     %s
   </div>
   %s
 </body>
-</html>`, in.BodyHTML, sigBlock)
+</html>`, bodyClass(in.DocType), in.BodyHTML, sigBlock)
+}
+
+func bodyClass(docType string) string {
+	if strings.EqualFold(strings.TrimSpace(docType), "WIP") {
+		return "doc-wip"
+	}
+	return "doc-sop"
 }
 
 func (r *Renderer) buildSignatoryBlockHTML(sigs []Signatory) string {

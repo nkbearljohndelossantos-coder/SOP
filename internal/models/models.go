@@ -91,9 +91,14 @@ const (
 )
 
 const (
-	SOPStatusPending  = "PENDING_APPROVAL"
-	SOPStatusReturned = "RETURNED"
-	SOPStatusApproved = "APPROVED"
+	DocTypeSOP = "SOP"
+	DocTypeWIP = "WIP"
+)
+
+const (
+	SOPStatusPending    = "PENDING_APPROVAL"
+	SOPStatusReturned   = "RETURNED"
+	SOPStatusApproved   = "APPROVED"
 	SOPStatusSuperseded = "SUPERSEDED"
 )
 
@@ -156,7 +161,9 @@ func (u *User) RoleLabel() string {
 
 type SOP struct {
 	ID                  int64      `json:"id"`
+	DocType             string     `json:"doc_type"` // "SOP" or "WIP"
 	DocNo               string     `json:"doc_no"`
+	RelatedSOP          string     `json:"related_sop"`
 	Title               string     `json:"title"`
 	RevisionNo          string     `json:"revision_no"`
 	Supersedes          string     `json:"supersedes"`
@@ -191,6 +198,10 @@ type SOP struct {
 	SignedCount     int                 `json:"signed_count,omitempty"`
 	TotalApprovers  int                 `json:"total_approvers,omitempty"`
 	IsAcknowledged  bool                `json:"is_acknowledged,omitempty"`
+}
+
+func (s *SOP) IsWIP() bool {
+	return s != nil && strings.EqualFold(s.DocType, DocTypeWIP)
 }
 
 func (s *SOP) StatusLabel() string {

@@ -312,4 +312,65 @@ func TestEndToEndSOPWorkflowAndCopyIsolation(t *testing.T) {
 	if ok, _ := wf.CanUserAccessSOP(whStaff, prevSOP.ID); !ok {
 		t.Fatalf("expected Warehouse Staff to have access after direct share")
 	}
+
+	// 11. Official WIP (Work Instruction Procedures) Template Validation & Landscape PDF Rendering
+	wipDocx, err := docx.GenerateOfficialWIPTemplate(logoPNG, docx.WIPTemplateDefaults{
+		Title:      "GOWNING",
+		DocNo:      "WIP-PROD-02",
+		RelatedSOP: "SOP-PROD-02 Rev.01",
+		RevisionNo: "00",
+		Supersedes: "nil",
+	})
+	if err != nil {
+		t.Fatalf("GenerateOfficialWIPTemplate failed: %v", err)
+	}
+	if _, err := docx.ValidateOfficialWIPTemplate(wipDocx); err != nil {
+		t.Fatalf("expected official WIP template to pass validation, got: %v", err)
+	}
+	// Uploading SOP template as WIP MUST BE REJECTED!
+	if _, err := docx.ValidateOfficialWIPTemplate(officialDocx); err == nil {
+		t.Fatalf("expected SOP template uploaded as WIP to be REJECTED")
+	}
+	// Uploading WIP template as SOP MUST BE REJECTED!
+	if _, err := docx.ValidateOfficialTemplate(wipDocx); err == nil {
+		t.Fatalf("expected WIP template uploaded as SOP to be REJECTED")
+	}
+
+	wip, err := wf.SubmitSOP(sender, workflow.SubmitInput{
+		DocType:         models.DocTypeWIP,
+		DocNo:           "WIP-PROD-02",
+		RelatedSOP:      "SOP-PROD-02 Rev.01",
+		Title:           "GOWNING",
+		RevisionNo:      "00",
+		Supersedes:      "nil",
+		FileName:        "NKB_Official_WIP_Form.docx",
+		FileBytes:       wipDocx,
+		ApproverIDs:     []int64{approver.ID},
+		FinalApproverID: finalApprover.ID,
+	})
+	if err != nil {
+		t.Fatalf("SubmitSOP (WIP) failed: %v", err)
+	}
+	if !wip.IsWIP() || wip.RelatedSOP != "SOP-PROD-02 Rev.01" {
+		t.Fatalf("expected WIP with RelatedSOP, got type=%s related=%s", wip.DocType, wip.RelatedSOP)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.PDFDir, wip.CurrentPDFPath)); err != nil {
+		t.Fatalf("expected generated Landscape WIP PDF on disk: %v", err)
+	}
+
+	// 12. Admin Visibility: Admin sees ALL SOPs & WIPs even when NOT selected as Approver or Recipient!
+	admin, err := authSvc.GetUserByEmail("admin@nkb.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminAll, err := wf.ListSOPsForUser(admin, "my_dept", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(adminAll) != 3 {
+		t.Fatalf("expected Admin to see ALL 3 documents (SOP, Previous SOP, Pending WIP) even though not sent to Admin, got %d", len(adminAll))
+	}
+	if ok, _ := wf.CanUserAccessSOP(admin, wip.ID); !ok {
+		t.Fatalf("expected Admin to have access to WIP even when not sent to Admin")
+	}
 }

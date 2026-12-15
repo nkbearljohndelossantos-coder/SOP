@@ -14,12 +14,13 @@ import (
 )
 
 type ParsedDocument struct {
-	BodyHTML      string
-	TitleHint     string
-	DocNoHint     string
-	RevHint       string
-	Supersedes    string
-	EffectiveDate string
+	BodyHTML       string
+	TitleHint      string
+	DocNoHint      string
+	RelatedSOPHint string
+	RevHint        string
+	Supersedes     string
+	EffectiveDate  string
 }
 
 // ParseToHTML parses an official NKB .docx file into clean semantic HTML
@@ -392,11 +393,14 @@ func decodeTable(dec *xml.Decoder, rels map[string]string, files map[string][]by
 	var out strings.Builder
 	out.WriteString(`<table class="sop-table">`)
 	for rIdx, row := range rows {
-		trClass := ""
 		if rIdx == 0 {
-			trClass = ` class="sop-table-header-row"`
+			out.WriteString(`<thead><tr class="sop-table-header-row">`)
+		} else {
+			if rIdx == 1 {
+				out.WriteString(`<tbody>`)
+			}
+			out.WriteString(`<tr>`)
 		}
-		out.WriteString("<tr" + trClass + ">")
 		for _, cell := range row {
 			if cell.skip {
 				continue
@@ -415,6 +419,12 @@ func decodeTable(dec *xml.Decoder, rels map[string]string, files map[string][]by
 			out.WriteString(fmt.Sprintf(`<%s%s>%s</%s>`, tag, attrs.String(), cell.html, tag))
 		}
 		out.WriteString("</tr>")
+		if rIdx == 0 {
+			out.WriteString(`</thead>`)
+		}
+	}
+	if len(rows) > 1 {
+		out.WriteString(`</tbody>`)
 	}
 	out.WriteString(`</table>`)
 	return out.String(), nil
@@ -441,7 +451,7 @@ func extractHeaderHints(hdrXML []byte, dst *ParsedDocument) {
 
 	for i := 0; i < len(texts); i++ {
 		up := strings.ToUpper(texts[i])
-		if up == "STANDARD OPERATING PROCEDURE" && i+1 < len(texts) {
+		if (up == "STANDARD OPERATING PROCEDURE" || up == "WORK INSTRUCTION PROCEDURES") && i+1 < len(texts) {
 			cand := texts[i+1]
 			if !strings.HasPrefix(strings.ToUpper(cand), "DOCUMENT NO") && !strings.Contains(cand, "[ENTER") {
 				dst.TitleHint = cand
@@ -449,8 +459,14 @@ func extractHeaderHints(hdrXML []byte, dst *ParsedDocument) {
 		}
 		if strings.HasPrefix(up, "DOCUMENT NO") && i+1 < len(texts) {
 			cand := texts[i+1]
-			if !strings.HasPrefix(strings.ToUpper(cand), "REVISION") && cand != "SOP-" {
+			if !strings.HasPrefix(strings.ToUpper(cand), "REVISION") && !strings.HasPrefix(strings.ToUpper(cand), "RELATED") && cand != "SOP-" && cand != "WIP-" {
 				dst.DocNoHint = cand
+			}
+		}
+		if strings.HasPrefix(up, "RELATED SOP") && i+1 < len(texts) {
+			cand := texts[i+1]
+			if !strings.HasPrefix(strings.ToUpper(cand), "SUPERSEDES") && cand != "SOP-" {
+				dst.RelatedSOPHint = cand
 			}
 		}
 		if strings.HasPrefix(up, "REVISION NO") && i+1 < len(texts) {

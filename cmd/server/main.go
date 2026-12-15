@@ -72,8 +72,9 @@ func main() {
 	mux.HandleFunc("POST /profile/signature/upload", authSvc.RequireAuth(app.HandleProfileSignatureUpload))
 	mux.HandleFunc("GET /signatures/{filename}", authSvc.RequireAuth(app.HandleServeSignature))
 
-	// Official NKB Word Template & SOP Lifecycle
+	// Official NKB Word Templates (SOP & WIP) & Document Lifecycle
 	mux.HandleFunc("GET /template/download", authSvc.RequireAuth(app.HandleDownloadOfficialTemplate))
+	mux.HandleFunc("GET /template/download-wip", authSvc.RequireAuth(app.HandleDownloadOfficialWIPTemplate))
 	mux.HandleFunc("GET /sops", authSvc.RequireAuth(app.HandleSOPList))
 	mux.HandleFunc("GET /sops/upload", authSvc.RequireAuth(app.HandleSOPUploadPage))
 	mux.HandleFunc("POST /sops/upload", authSvc.RequireAuth(app.HandleSOPUploadSubmit))

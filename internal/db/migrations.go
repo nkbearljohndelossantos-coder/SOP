@@ -47,7 +47,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE TABLE IF NOT EXISTS sops (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	doc_type TEXT NOT NULL DEFAULT 'SOP',
 	doc_no TEXT NOT NULL,
+	related_sop TEXT NOT NULL DEFAULT '',
 	title TEXT NOT NULL,
 	revision_no TEXT NOT NULL DEFAULT '00',
 	supersedes TEXT NOT NULL DEFAULT 'nil',
@@ -181,6 +183,8 @@ func Migrate(conn *sql.DB) error {
 	_, _ = conn.Exec(`ALTER TABLE registration_invites ADD COLUMN max_uses INTEGER NOT NULL DEFAULT 0`)
 	_, _ = conn.Exec(`ALTER TABLE registration_invites ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0`)
 	_, _ = conn.Exec(`ALTER TABLE sops ADD COLUMN is_previous INTEGER NOT NULL DEFAULT 0`)
+	_, _ = conn.Exec(`ALTER TABLE sops ADD COLUMN doc_type TEXT NOT NULL DEFAULT 'SOP'`)
+	_, _ = conn.Exec(`ALTER TABLE sops ADD COLUMN related_sop TEXT NOT NULL DEFAULT ''`)
 	// Ensure all SOP approvers are synced as copy recipients and remove any stale notifications
 	// referencing SOPs the user is no longer authorized to access.
 	_, _ = conn.Exec(`

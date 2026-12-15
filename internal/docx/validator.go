@@ -9,12 +9,14 @@ import (
 )
 
 var (
-	ErrInvalidDocx        = errors.New("invalid Microsoft Word (.docx) file uploaded")
-	ErrUnofficialTemplate = errors.New("file rejected: You must use the Official NKB SOP Layout (.docx) downloaded from this System. Please click 'Download Official NKB Form (.docx)', fill out your SOP inside it, and upload again")
+	ErrInvalidDocx           = errors.New("invalid Microsoft Word (.docx) file uploaded")
+	ErrUnofficialTemplate    = errors.New("file rejected: You must use the Official NKB SOP Layout (.docx) downloaded from this System. Please click 'Download Official NKB SOP Form (.docx)', fill out your SOP inside it, and upload again")
+	ErrUnofficialWIPTemplate = errors.New("file rejected: You must use the Official NKB WIP (Work Instruction Procedures) Layout (.docx) downloaded from this System. Please click 'Download Official NKB WIP Form (.docx)', fill out your WIP inside it, and upload again")
 )
 
 type ValidationResult struct {
 	Valid         bool
+	DocType       string // "SOP" or "WIP"
 	HasCustomProp bool
 	HasBookmark   bool
 	HasNKBHeader  bool
@@ -28,7 +30,7 @@ func ValidateOfficialTemplate(data []byte) (*ValidationResult, error) {
 		return nil, ErrInvalidDocx
 	}
 
-	res := &ValidationResult{}
+	res := &ValidationResult{DocType: "SOP"}
 	hasDocXML := false
 
 	for _, f := range zr.File {
@@ -63,15 +65,63 @@ func ValidateOfficialTemplate(data []byte) (*ValidationResult, error) {
 		return nil, ErrInvalidDocx
 	}
 
-	// Strict check:
-	// Must have the embedded System Custom Property (preserved by MS Word, WPS, LibreOffice)
-	// OR both the embedded official bookmark AND the official NKB header table.
 	if res.HasCustomProp || (res.HasBookmark && res.HasNKBHeader) {
 		res.Valid = true
 		return res, nil
 	}
 
 	return res, ErrUnofficialTemplate
+}
+
+// ValidateOfficialWIPTemplate strictly checks that the uploaded .docx bytes originate
+// from the Official NKB Work Instruction Procedures (WIP) Form Template downloaded from the System.
+func ValidateOfficialWIPTemplate(data []byte) (*ValidationResult, error) {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, ErrInvalidDocx
+	}
+
+	res := &ValidationResult{DocType: "WIP"}
+	hasDocXML := false
+
+	for _, f := range zr.File {
+		name := strings.ToLower(f.Name)
+		switch {
+		case name == "word/document.xml":
+			hasDocXML = true
+			raw, err := readZipFile(f, 25<<20)
+			if err != nil {
+				return nil, ErrInvalidDocx
+			}
+			if bytes.Contains(raw, []byte(WIPTemplateBookmark)) {
+				res.HasBookmark = true
+			}
+		case name == "docprops/custom.xml":
+			raw, err := readZipFile(f, 1<<20)
+			if err == nil && bytes.Contains(raw, []byte(WIPTemplateMarkerKey)) && bytes.Contains(raw, []byte(WIPTemplateMarkerValue)) {
+				res.HasCustomProp = true
+			}
+		case strings.HasPrefix(name, "word/header") && strings.HasSuffix(name, ".xml"):
+			raw, err := readZipFile(f, 2<<20)
+			if err == nil {
+				s := strings.ToUpper(string(raw))
+				if strings.Contains(s, "WORK INSTRUCTION PROCEDURES") && strings.Contains(s, "DOCUMENT NO") {
+					res.HasNKBHeader = true
+				}
+			}
+		}
+	}
+
+	if !hasDocXML {
+		return nil, ErrInvalidDocx
+	}
+
+	if res.HasCustomProp || (res.HasBookmark && res.HasNKBHeader) {
+		res.Valid = true
+		return res, nil
+	}
+
+	return res, ErrUnofficialWIPTemplate
 }
 
 func readZipFile(f *zip.File, maxBytes int64) ([]byte, error) {
