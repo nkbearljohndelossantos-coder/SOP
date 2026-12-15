@@ -139,7 +139,7 @@
       </div>
       <div class="card-body">
         <div class="alert alert-warning" style="margin-bottom:12px; font-size:13px;">
-          <strong>Reminder:</strong> Always use the <strong>Official NKB {{$sop.DocType}} Word Layout (.docx)</strong> from this System for your revised file. Download your previous Word file above or get a fresh copy of the <a href="{{if $sop.IsWIP}}/template/download-wip{{else}}/template/download{{end}}" style="font-weight:700; text-decoration:underline;">Official NKB {{$sop.DocType}} Form</a>.
+          <strong>Reminder:</strong> Always use the <strong>Official NKB {{$sop.DocType}} Word Format (.docx)</strong> from this System for your revised file. Download your previous Word file above or get a fresh copy of the <a href="{{if $sop.IsWIP}}/template/download-wip{{else}}/template/download{{end}}" style="font-weight:700; text-decoration:underline;">Official NKB {{$sop.DocType}} Format</a>.
         </div>
         <form method="POST" action="/sops/{{$sop.ID}}/resubmit" enctype="multipart/form-data">
           <div class="form-group">

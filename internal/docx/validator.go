@@ -10,8 +10,8 @@ import (
 
 var (
 	ErrInvalidDocx           = errors.New("invalid Microsoft Word (.docx) file uploaded")
-	ErrUnofficialTemplate    = errors.New("file rejected: You must use the Official NKB SOP Layout (.docx) downloaded from this System. Please click 'Download Official NKB SOP Form (.docx)', fill out your SOP inside it, and upload again")
-	ErrUnofficialWIPTemplate = errors.New("file rejected: You must use the Official NKB WIP (Work Instruction Procedures) Layout (.docx) downloaded from this System. Please click 'Download Official NKB WIP Form (.docx)', fill out your WIP inside it, and upload again")
+	ErrUnofficialTemplate    = errors.New("file rejected: You must use the Official NKB SOP Format (.docx) downloaded from this System. Please click 'Download Official NKB SOP Format (.docx)', fill out your SOP inside it, and upload again")
+	ErrUnofficialWIPTemplate = errors.New("file rejected: You must use the Official NKB WIP (Work Instruction Procedures) Format (.docx) downloaded from this System. Please click 'Download Official NKB WIP Format (.docx)', fill out your WIP inside it, and upload again")
 )
 
 type ValidationResult struct {

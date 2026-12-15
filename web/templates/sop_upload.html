@@ -19,15 +19,15 @@
 <div class="alert alert-warning" style="background: var(--gold-light); border: 1.5px solid var(--gold); color: var(--navy);">
   <div>
     {{if eq .Data.DocType "WIP"}}
-    <strong style="color: var(--gold-dark); font-size:15px;">&#9888; IMPORTANT NOTICE: Use Only the Official System WIP (Work Instruction Procedures) Layout</strong>
+    <strong style="color: var(--gold-dark); font-size:15px;">&#9888; IMPORTANT NOTICE: Use Only the Official System WIP (Work Instruction Procedures) Format</strong>
     <div style="margin-top:4px; font-size:13.5px; color:var(--text);">
-      Before uploading, ensure your Microsoft Word (<code>.docx</code>) file is built from the <strong>Official NKB WIP Landscape Form</strong> downloaded from this System.
+      Before uploading, ensure your Microsoft Word (<code>.docx</code>) file is built from the <strong>Official NKB WIP Landscape Format</strong> downloaded from this System.
       <strong>The System will automatically reject any other Word layout or custom format.</strong>
     </div>
     {{else}}
-    <strong style="color: var(--gold-dark); font-size:15px;">&#9888; IMPORTANT NOTICE: Use Only the Official System SOP Layout</strong>
+    <strong style="color: var(--gold-dark); font-size:15px;">&#9888; IMPORTANT NOTICE: Use Only the Official System SOP Format</strong>
     <div style="margin-top:4px; font-size:13.5px; color:var(--text);">
-      Before uploading, ensure your Microsoft Word (<code>.docx</code>) file is built from the <strong>Official NKB SOP Form</strong> downloaded from this System.
+      Before uploading, ensure your Microsoft Word (<code>.docx</code>) file is built from the <strong>Official NKB SOP Format</strong> downloaded from this System.
       <strong>The System will automatically reject any other Word layout or custom format.</strong>
     </div>
     {{end}}
@@ -39,26 +39,26 @@
   <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
     <div>
       <span class="badge {{if eq .Data.DocType "WIP"}}badge-info{{else}}badge-gold{{end}}" style="margin-bottom:6px;">
-        {{if eq .Data.DocType "WIP"}}OFFICIAL WIP FORM ONLY (LANDSCAPE){{else}}OFFICIAL SOP FORM ONLY (PORTRAIT){{end}}
+        {{if eq .Data.DocType "WIP"}}OFFICIAL WIP FORMAT ONLY (LANDSCAPE){{else}}OFFICIAL SOP FORMAT ONLY (PORTRAIT){{end}}
       </span>
       {{if eq .Data.DocType "WIP"}}
-      <h3 style="margin:0 0 4px; font-size:16.5px;">Step 1: Download &amp; Use the Official NKB WIP Word Form (.docx)</h3>
+      <h3 style="margin:0 0 4px; font-size:16.5px;">Step 1: Download &amp; Use the Official NKB WIP Word Format (.docx)</h3>
       <p style="margin:0; font-size:13.5px; color:var(--text-secondary);">
-        This System recognizes and accepts <strong>only the Official NKB WIP Form Template (.docx)</strong> (Landscape layout with Process, Operation Step, Acceptance Criteria &amp; Pictures).
+        This System recognizes and accepts <strong>only the Official NKB WIP Format (.docx)</strong> (Landscape layout with Process, Operation Step, Acceptance Criteria &amp; Pictures).
         Upon upload, it is automatically converted into a Landscape <strong>PDF</strong> and stamped with E-Signatures.
       </p>
       {{else}}
-      <h3 style="margin:0 0 4px; font-size:16.5px;">Step 1: Download &amp; Use the Official NKB SOP Word Form (.docx)</h3>
+      <h3 style="margin:0 0 4px; font-size:16.5px;">Step 1: Download &amp; Use the Official NKB SOP Word Format (.docx)</h3>
       <p style="margin:0; font-size:13.5px; color:var(--text-secondary);">
-        This System recognizes and accepts <strong>only the Official NKB SOP Form Template (.docx)</strong>.
+        This System recognizes and accepts <strong>only the Official NKB SOP Format (.docx)</strong>.
         Upon upload, your Word file is automatically converted into a <strong>PDF</strong> and stamped with your E-Signature, Full Name, and Position, along with the selected Approvers.
       </p>
       {{end}}
     </div>
     {{if eq .Data.DocType "WIP"}}
-    <a href="/template/download-wip" class="btn btn-navy">Download Official NKB WIP Form (.docx)</a>
+    <a href="/template/download-wip" class="btn btn-navy">Download Official NKB WIP Format (.docx)</a>
     {{else}}
-    <a href="/template/download" class="btn btn-navy">Download Official NKB SOP Form (.docx)</a>
+    <a href="/template/download" class="btn btn-navy">Download Official NKB SOP Format (.docx)</a>
     {{end}}
   </div>
 </div>

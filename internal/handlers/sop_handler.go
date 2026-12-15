@@ -30,7 +30,7 @@ func (a *App) HandleDownloadOfficialTemplate(w http.ResponseWriter, r *http.Requ
 	}
 
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-	w.Header().Set("Content-Disposition", `attachment; filename="NKB_Official_SOP_Form.docx"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="NKB_Official_SOP_Format.docx"`)
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	_, _ = w.Write(data)
 }
@@ -49,7 +49,7 @@ func (a *App) HandleDownloadOfficialWIPTemplate(w http.ResponseWriter, r *http.R
 	}
 
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-	w.Header().Set("Content-Disposition", `attachment; filename="NKB_Official_WIP_Form.docx"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="NKB_Official_WIP_Format.docx"`)
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	_, _ = w.Write(data)
 }
@@ -115,7 +115,7 @@ func (a *App) HandleSOPUploadPage(w http.ResponseWriter, r *http.Request) {
 		defaultDoc = "WIP-"
 	}
 	a.render(w, r, "sop_upload.html", PageData{
-		Title:     "Upload SOP / WIP (Official NKB Form)",
+		Title:     "Upload SOP / WIP (Official NKB Format)",
 		ActiveNav: "upload",
 		Data: map[string]any{
 			"DocType":     docType,
@@ -144,7 +144,7 @@ func (a *App) HandleSOPUploadSubmit(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 
 	if !strings.HasSuffix(strings.ToLower(hdr.Filename), ".docx") {
-		a.setFlashError(w, "Microsoft Word (.docx) files using the Official NKB SOP Form Template are required.")
+		a.setFlashError(w, "Microsoft Word (.docx) files using the Official NKB Format are required.")
 		http.Redirect(w, r, "/sops/upload", http.StatusSeeOther)
 		return
 	}
