@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -39,11 +40,26 @@ func main() {
 	}
 
 	// Ensure all existing signature PNGs are converted to Official Blue Ink
-	signature.NormalizeDirToBlueInk(cfg.SignDir)
+	convertedSigs := signature.NormalizeDirToBlueInk(cfg.SignDir)
 
 	authSvc := auth.NewService(conn, cfg.SecureCookie)
 	pdfRenderer := pdfengine.NewRenderer(cfg.BrowserPath, cfg.SignDir, logoPNG)
 	wfSvc := workflow.NewService(conn, pdfRenderer, cfg.UploadDir, cfg.PDFDir)
+
+	// Re-render any existing generated SOP/WIP PDFs once so previously rendered PDFs show Official Blue Ink too
+	blueMarker := filepath.Join(cfg.PDFDir, ".blue_ink_pdfs_v1")
+	if convertedSigs > 0 {
+		_ = os.Remove(blueMarker)
+	}
+	if _, err := os.Stat(blueMarker); os.IsNotExist(err) {
+		go func() {
+			n := wfSvc.RegenerateAllGeneratedPDFs()
+			_ = os.WriteFile(blueMarker, []byte("ok"), 0o644)
+			if n > 0 {
+				log.Printf("Re-rendered %d existing SOP/WIP PDF(s) with Official Blue Ink signatures", n)
+			}
+		}()
+	}
 
 	app, err := handlers.NewApp(conn, cfg, authSvc, wfSvc, logoPNG)
 	if err != nil {

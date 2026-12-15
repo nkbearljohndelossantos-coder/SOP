@@ -51,11 +51,13 @@ func toOfficialBlueInk(c color.NRGBA) color.NRGBA {
 }
 
 // NormalizeDirToBlueInk converts any existing non-blue signature PNGs in signDir to Official Blue Ink in-place.
-func NormalizeDirToBlueInk(signDir string) {
+// Returns the number of signature files converted.
+func NormalizeDirToBlueInk(signDir string) int {
 	entries, err := os.ReadDir(signDir)
 	if err != nil {
-		return
+		return 0
 	}
+	converted := 0
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".png") {
 			continue
@@ -98,9 +100,12 @@ func NormalizeDirToBlueInk(signDir string) {
 		}
 		var out bytes.Buffer
 		if err := png.Encode(&out, dst); err == nil {
-			_ = os.WriteFile(full, out.Bytes(), 0o644)
+			if err := os.WriteFile(full, out.Bytes(), 0o644); err == nil {
+				converted++
+			}
 		}
 	}
+	return converted
 }
 
 // ProcessCanvasDataURL decodes a base64 PNG data URL from the HTML5 signature pad,
@@ -183,18 +188,46 @@ func toCleanNRGBA(src image.Image, stripWhiteBg bool) *image.NRGBA {
 		}
 	}
 
+	// Estimate paper brightness from histogram (80th percentile) so shadowed phone photos strip cleanly
+	bgCutoff := 215.0
+	featherLo := 165.0
+	if stripWhiteBg && totalPixels > 0 {
+		var hist [256]int
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				c := color.NRGBAModel.Convert(src.At(x, y)).(color.NRGBA)
+				lum := int(math.Round(0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)))
+				hist[clampInt(lum, 0, 255)]++
+			}
+		}
+		target := int(float64(totalPixels) * 0.80)
+		acc := 0
+		p80 := 255
+		for i := 0; i < 256; i++ {
+			acc += hist[i]
+			if acc >= target {
+				p80 = i
+				break
+			}
+		}
+		if p80 < 235 && p80 > 130 {
+			bgCutoff = math.Max(130, float64(p80)-28.0)
+			featherLo = math.Max(90, bgCutoff-45.0)
+		}
+	}
+
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
 			c := color.NRGBAModel.Convert(src.At(x, y)).(color.NRGBA)
 			if stripWhiteBg {
 				// Perceived luminance (0..255)
 				lum := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
-				// Smoothly remove white/off-white paper background (>215 becomes transparent)
-				if lum >= 215 {
+				// Smoothly remove white/shadowed paper background
+				if lum >= bgCutoff {
 					c.A = 0
-				} else if lum >= 165 {
+				} else if lum >= featherLo {
 					// Anti-aliased smooth feathering for crisp edges
-					alphaFactor := (215.0 - lum) / 50.0
+					alphaFactor := (bgCutoff - lum) / (bgCutoff - featherLo)
 					c.A = uint8(math.Round(float64(c.A) * alphaFactor))
 				}
 			}

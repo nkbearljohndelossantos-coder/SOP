@@ -697,6 +697,31 @@ func (s *Service) RegeneratePDF(sopID int64, preParsedBodyHTML string) error {
 	return nil
 }
 
+// RegenerateAllGeneratedPDFs re-renders all non-previous .docx-backed SOP & WIP PDFs
+// so existing PDFs pick up updated Official Blue Ink signatures.
+func (s *Service) RegenerateAllGeneratedPDFs() int {
+	rows, err := s.db.Query(`SELECT id FROM sops WHERE is_previous = 0 AND LOWER(source_file_name) LIKE '%.docx'`)
+	if err != nil {
+		return 0
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	_ = rows.Close()
+
+	done := 0
+	for _, id := range ids {
+		if err := s.RegeneratePDF(id, ""); err == nil {
+			done++
+		}
+	}
+	return done
+}
+
 // UpdateSignLayout changes the PDF Signatory Block layout design for a document and re-renders its PDF.
 func (s *Service) UpdateSignLayout(actor *models.User, sopID int64, layout, ip string) error {
 	sop, err := s.GetSOPByID(sopID)

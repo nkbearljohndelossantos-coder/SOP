@@ -106,3 +106,49 @@ func TestBlackCanvasSignatureAutoConvertsToBlueInk(t *testing.T) {
 		t.Fatalf("expected visible blue ink pixels from canvas")
 	}
 }
+
+func TestShadowedPaperBlackPhotoConvertsToCleanBlueInk(t *testing.T) {
+	dir := t.TempDir()
+	// Simulate phone photo on dim/shadowed off-white paper (RGB 185,182,176) with black pen stroke (RGB 25,25,25)
+	img := image.NewNRGBA(image.Rect(0, 0, 220, 90))
+	for y := 0; y < 90; y++ {
+		for x := 0; x < 220; x++ {
+			img.SetNRGBA(x, y, color.NRGBA{185, 182, 176, 255})
+		}
+	}
+	for x := 35; x < 185; x++ {
+		for dy := -2; dy <= 2; dy++ {
+			img.SetNRGBA(x, 45+dy, color.NRGBA{25, 25, 25, 255})
+		}
+	}
+	var raw bytes.Buffer
+	if err := png.Encode(&raw, img); err != nil {
+		t.Fatal(err)
+	}
+
+	fn, err := signature.ProcessUploadedImage(bytes.NewReader(raw.Bytes()), dir, 3)
+	if err != nil {
+		t.Fatalf("ProcessUploadedImage (shadowed photo) failed: %v", err)
+	}
+	outBytes, _ := os.ReadFile(filepath.Join(dir, fn))
+	outImg, _ := png.Decode(bytes.NewReader(outBytes))
+	if corner := color.NRGBAModel.Convert(outImg.At(0, 0)).(color.NRGBA); corner.A != 0 {
+		t.Fatalf("expected shadowed paper corner to be stripped transparent, got alpha=%d", corner.A)
+	}
+	b := outImg.Bounds()
+	bluePixels := 0
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			c := color.NRGBAModel.Convert(outImg.At(x, y)).(color.NRGBA)
+			if c.A > 200 {
+				if c.B < 140 || c.B <= c.R*3 {
+					t.Fatalf("expected Royal Blue ink pixel, got RGBA(%d,%d,%d,%d)", c.R, c.G, c.B, c.A)
+				}
+				bluePixels++
+			}
+		}
+	}
+	if bluePixels < 50 {
+		t.Fatalf("expected visible blue ink pixels from shadowed paper photo, got %d", bluePixels)
+	}
+}
