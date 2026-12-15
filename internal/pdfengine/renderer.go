@@ -41,6 +41,7 @@ type RenderInput struct {
 	IssueDate     string
 	EffectiveDate string
 	Status        string
+	SignLayout    string // "classic-grid", "executive-navy-gold", "iso-table-rows", "minimal-clean"
 	BodyHTML      string
 	Signatories   []Signatory
 }
@@ -353,7 +354,7 @@ func (r *Renderer) buildFooterTemplate(in RenderInput) string {
 }
 
 func (r *Renderer) buildBodyHTML(in RenderInput) string {
-	sigBlock := r.buildSignatoryBlockHTML(in.Signatories)
+	sigBlock := r.buildSignatoryBlockHTML(in.Signatories, models.NormalizeSignLayout(in.SignLayout))
 
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html lang="en">
@@ -545,6 +546,206 @@ func (r *Renderer) buildBodyHTML(in RenderInput) string {
     color: #64748B;
     font-weight: 400;
   }
+
+  /* Layout 2: Executive Navy & Gold Cards */
+  .sig-exec-wrap {
+    margin-top: 26px;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .sig-exec-banner {
+    background: linear-gradient(135deg, #13203B 0%%, #1E2F54 100%%);
+    color: #FFFFFF;
+    padding: 8px 14px;
+    border-radius: 6px 6px 0 0;
+    border-bottom: 3px solid #C59B3B;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .sig-exec-title {
+    font-size: 9pt;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+  }
+  .sig-exec-badge {
+    font-size: 7.2pt;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #F8E3A3;
+    border: 1px solid rgba(248, 227, 163, 0.45);
+    padding: 2px 8px;
+    border-radius: 999px;
+    text-transform: uppercase;
+  }
+  .sig-exec-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px;
+    background: #F8F9FC;
+    border: 1px solid #D6DCE8;
+    border-top: none;
+    border-radius: 0 0 6px 6px;
+  }
+  .sig-exec-card {
+    flex: 1 1 28%%;
+    min-width: 170px;
+    background: #FFFFFF;
+    border: 1px solid #DCE3EE;
+    border-top: 3px solid #1E2F54;
+    border-radius: 6px;
+    padding: 10px 10px 11px;
+    text-align: center;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+  .sig-exec-card.is-final {
+    border-top-color: #B58932;
+    background: #FFFDF8;
+  }
+  .sig-exec-role {
+    font-size: 7.6pt;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: #1E2F54;
+    margin-bottom: 6px;
+  }
+  .sig-exec-card.is-final .sig-exec-role {
+    color: #946D22;
+  }
+  .sig-exec-stamp {
+    display: inline-block;
+    margin-top: 5px;
+    font-size: 7.2pt;
+    font-weight: 700;
+    color: #0F766E;
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .sig-exec-stamp.muted {
+    color: #64748B;
+    background: #F1F5F9;
+    border-color: #CBD5E1;
+    font-weight: 500;
+  }
+  .sig-exec-stamp.err {
+    color: #B91C1C;
+    background: #FEF2F2;
+    border-color: #FECACA;
+  }
+
+  /* Layout 3: ISO Controlled Horizontal Audit Table */
+  .sig-iso-wrap {
+    margin-top: 26px;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .sig-iso-table {
+    width: 100%%;
+    border-collapse: collapse;
+    border: 1.5px solid #1E293B;
+    font-size: 9pt;
+  }
+  .sig-iso-table th {
+    background: #1E293B;
+    color: #FFFFFF;
+    font-size: 8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 6px 9px;
+    border: 1px solid #334155;
+    text-align: left;
+  }
+  .sig-iso-table td {
+    border: 1px solid #94A3B8;
+    padding: 6px 9px;
+    vertical-align: middle;
+  }
+  .sig-iso-table tr.is-final td {
+    background: #FFFBF0;
+  }
+  .sig-iso-role {
+    font-weight: 700;
+    font-size: 8.2pt;
+    text-transform: uppercase;
+    color: #1E293B;
+  }
+  .sig-iso-table tr.is-final .sig-iso-role {
+    color: #946D22;
+  }
+  .sig-iso-img {
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sig-iso-img img {
+    max-height: 42px;
+    max-width: 140px;
+    object-fit: contain;
+  }
+
+  /* Layout 4: Minimalist Executive Clean Lines */
+  .sig-min-wrap {
+    margin-top: 30px;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .sig-min-head {
+    font-size: 8.2pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #475569;
+    border-bottom: 1.5px solid #B58932;
+    padding-bottom: 4px;
+    margin-bottom: 14px;
+  }
+  .sig-min-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px 26px;
+  }
+  .sig-min-item {
+    flex: 1 1 28%%;
+    min-width: 170px;
+    text-align: left;
+  }
+  .sig-min-role {
+    font-size: 7.5pt;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    color: #64748B;
+    margin-bottom: 4px;
+  }
+  .sig-min-item.is-final .sig-min-role {
+    color: #946D22;
+  }
+  .sig-min-img {
+    height: 54px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding-bottom: 3px;
+  }
+  .sig-min-img img {
+    max-height: 50px;
+    max-width: 165px;
+    object-fit: contain;
+  }
+  .sig-min-rule {
+    border-top: 1px solid #1E293B;
+    margin: 2px 0 5px 0;
+  }
+  .sig-min-item.is-final .sig-min-rule {
+    border-top: 1.5px solid #B58932;
+  }
 </style>
 </head>
 <body class="%s">
@@ -563,11 +764,37 @@ func bodyClass(docType string) string {
 	return "doc-sop"
 }
 
-func (r *Renderer) buildSignatoryBlockHTML(sigs []Signatory) string {
+func (r *Renderer) buildSignatoryBlockHTML(sigs []Signatory, layout string) string {
 	if len(sigs) == 0 {
 		return ""
 	}
+	switch models.NormalizeSignLayout(layout) {
+	case models.SignLayoutExecutiveNavyGold:
+		return r.buildSignatoryExecutiveHTML(sigs)
+	case models.SignLayoutISOTableRows:
+		return r.buildSignatoryISORowsHTML(sigs)
+	case models.SignLayoutMinimalClean:
+		return r.buildSignatoryMinimalHTML(sigs)
+	default:
+		return r.buildSignatoryClassicHTML(sigs)
+	}
+}
 
+func (r *Renderer) renderSigGraphic(s Signatory) string {
+	switch s.Status {
+	case "SIGNED", "APPROVED":
+		if dataURI := r.loadSignatureDataURI(s.SignaturePath); dataURI != "" {
+			return fmt.Sprintf(`<img src="%s" alt="E-Signature"/>`, dataURI)
+		}
+		return `<span style="font-size:8.5pt;font-weight:700;color:#0F766E;">&#10003; DIGITALLY APPROVED</span>`
+	case "RETURNED":
+		return `<span class="sig-returned">RETURNED FOR REVISION</span>`
+	default:
+		return `<span class="sig-pending">Pending Signature</span>`
+	}
+}
+
+func (r *Renderer) buildSignatoryClassicHTML(sigs []Signatory) string {
 	colsPerRow := 3
 	if len(sigs) == 1 {
 		colsPerRow = 1
@@ -596,22 +823,7 @@ func (r *Renderer) buildSignatoryBlockHTML(sigs []Signatory) string {
 			}
 			b.WriteString(fmt.Sprintf(`<div class="sig-role"%s>%s</div>`, roleStyle, html.EscapeString(s.RoleLabel)))
 			b.WriteString(`<div class="sig-body">`)
-			b.WriteString(`<div class="sig-img-wrap">`)
-
-			switch s.Status {
-			case "SIGNED", "APPROVED":
-				if dataURI := r.loadSignatureDataURI(s.SignaturePath); dataURI != "" {
-					b.WriteString(fmt.Sprintf(`<img src="%s" alt="E-Signature"/>`, dataURI))
-				} else {
-					b.WriteString(`<span style="font-size:8.5pt;font-weight:700;color:#0F766E;">✓ DIGITALLY APPROVED</span>`)
-				}
-			case "RETURNED":
-				b.WriteString(`<span class="sig-returned">RETURNED FOR REVISION</span>`)
-			default:
-				b.WriteString(`<span class="sig-pending">Pending Signature</span>`)
-			}
-
-			b.WriteString(`</div>`)
+			b.WriteString(`<div class="sig-img-wrap">` + r.renderSigGraphic(s) + `</div>`)
 			b.WriteString(`<div class="sig-line"></div>`)
 			b.WriteString(fmt.Sprintf(`<div class="sig-name">%s</div>`, html.EscapeString(models.FormatProperName(s.FullName))))
 			b.WriteString(fmt.Sprintf(`<div class="sig-position">%s</div>`, html.EscapeString(models.FormatProperPosition(s.Position))))
@@ -628,6 +840,93 @@ func (r *Renderer) buildSignatoryBlockHTML(sigs []Signatory) string {
 	}
 
 	b.WriteString(`</table></div>`)
+	return b.String()
+}
+
+func (r *Renderer) buildSignatoryExecutiveHTML(sigs []Signatory) string {
+	var b bytes.Buffer
+	b.WriteString(`<div class="sig-exec-wrap">`)
+	b.WriteString(`<div class="sig-exec-banner"><span class="sig-exec-title">Document Preparation &amp; Approval Signatories</span><span class="sig-exec-badge">NKB Verified E-Sign</span></div>`)
+	b.WriteString(`<div class="sig-exec-grid">`)
+	for _, s := range sigs {
+		finalCls := ""
+		if strings.Contains(strings.ToUpper(s.RoleLabel), "FINAL") {
+			finalCls = " is-final"
+		}
+		b.WriteString(`<div class="sig-exec-card` + finalCls + `">`)
+		b.WriteString(fmt.Sprintf(`<div class="sig-exec-role">%s</div>`, html.EscapeString(s.RoleLabel)))
+		b.WriteString(`<div class="sig-img-wrap">` + r.renderSigGraphic(s) + `</div>`)
+		b.WriteString(`<div class="sig-line"></div>`)
+		b.WriteString(fmt.Sprintf(`<div class="sig-name">%s</div>`, html.EscapeString(models.FormatProperName(s.FullName))))
+		b.WriteString(fmt.Sprintf(`<div class="sig-position">%s</div>`, html.EscapeString(models.FormatProperPosition(s.Position))))
+		if (s.Status == "SIGNED" || s.Status == "APPROVED") && s.SignedAt != "" {
+			b.WriteString(fmt.Sprintf(`<div class="sig-exec-stamp">&#10003; Signed: %s</div>`, html.EscapeString(s.SignedAt)))
+		} else if s.Status == "RETURNED" && s.SignedAt != "" {
+			b.WriteString(fmt.Sprintf(`<div class="sig-exec-stamp err">Returned: %s</div>`, html.EscapeString(s.SignedAt)))
+		} else {
+			b.WriteString(`<div class="sig-exec-stamp muted">Awaiting Approval</div>`)
+		}
+		b.WriteString(`</div>`)
+	}
+	b.WriteString(`</div></div>`)
+	return b.String()
+}
+
+func (r *Renderer) buildSignatoryISORowsHTML(sigs []Signatory) string {
+	var b bytes.Buffer
+	b.WriteString(`<div class="sig-iso-wrap">`)
+	b.WriteString(`<table class="sig-iso-table">`)
+	b.WriteString(`<thead><tr><th style="width:20%;">Role</th><th style="width:32%;">Name &amp; Position</th><th style="width:26%; text-align:center;">Official E-Signature</th><th style="width:22%;">Date &amp; Status</th></tr></thead><tbody>`)
+	for _, s := range sigs {
+		trCls := ""
+		if strings.Contains(strings.ToUpper(s.RoleLabel), "FINAL") {
+			trCls = ` class="is-final"`
+		}
+		b.WriteString(`<tr` + trCls + `>`)
+		b.WriteString(fmt.Sprintf(`<td><div class="sig-iso-role">%s</div></td>`, html.EscapeString(s.RoleLabel)))
+		b.WriteString(fmt.Sprintf(`<td><div class="sig-name">%s</div><div class="sig-position">%s</div></td>`,
+			html.EscapeString(models.FormatProperName(s.FullName)),
+			html.EscapeString(models.FormatProperPosition(s.Position))))
+		b.WriteString(`<td><div class="sig-iso-img">` + r.renderSigGraphic(s) + `</div></td>`)
+		if (s.Status == "SIGNED" || s.Status == "APPROVED") && s.SignedAt != "" {
+			b.WriteString(fmt.Sprintf(`<td><div class="sig-date" style="margin-top:0;">&#10003; Signed</div><div style="font-size:8pt;color:#334155;">%s</div></td>`, html.EscapeString(s.SignedAt)))
+		} else if s.Status == "RETURNED" && s.SignedAt != "" {
+			b.WriteString(fmt.Sprintf(`<td><div class="sig-date" style="margin-top:0;color:#B91C1C;">Returned</div><div style="font-size:8pt;color:#334155;">%s</div></td>`, html.EscapeString(s.SignedAt)))
+		} else {
+			b.WriteString(`<td><div class="sig-date muted" style="margin-top:0;">Awaiting Approval</div></td>`)
+		}
+		b.WriteString(`</tr>`)
+	}
+	b.WriteString(`</tbody></table></div>`)
+	return b.String()
+}
+
+func (r *Renderer) buildSignatoryMinimalHTML(sigs []Signatory) string {
+	var b bytes.Buffer
+	b.WriteString(`<div class="sig-min-wrap">`)
+	b.WriteString(`<div class="sig-min-head">Document Preparation &amp; Approval Signatories</div>`)
+	b.WriteString(`<div class="sig-min-grid">`)
+	for _, s := range sigs {
+		finalCls := ""
+		if strings.Contains(strings.ToUpper(s.RoleLabel), "FINAL") {
+			finalCls = " is-final"
+		}
+		b.WriteString(`<div class="sig-min-item` + finalCls + `">`)
+		b.WriteString(fmt.Sprintf(`<div class="sig-min-role">%s</div>`, html.EscapeString(s.RoleLabel)))
+		b.WriteString(`<div class="sig-min-img">` + r.renderSigGraphic(s) + `</div>`)
+		b.WriteString(`<div class="sig-min-rule"></div>`)
+		b.WriteString(fmt.Sprintf(`<div class="sig-name">%s</div>`, html.EscapeString(models.FormatProperName(s.FullName))))
+		b.WriteString(fmt.Sprintf(`<div class="sig-position">%s</div>`, html.EscapeString(models.FormatProperPosition(s.Position))))
+		if (s.Status == "SIGNED" || s.Status == "APPROVED") && s.SignedAt != "" {
+			b.WriteString(fmt.Sprintf(`<div class="sig-date">Signed: %s</div>`, html.EscapeString(s.SignedAt)))
+		} else if s.Status == "RETURNED" && s.SignedAt != "" {
+			b.WriteString(fmt.Sprintf(`<div class="sig-date" style="color:#B91C1C;">Returned: %s</div>`, html.EscapeString(s.SignedAt)))
+		} else {
+			b.WriteString(`<div class="sig-date muted">Awaiting Approval</div>`)
+		}
+		b.WriteString(`</div>`)
+	}
+	b.WriteString(`</div></div>`)
 	return b.String()
 }
 

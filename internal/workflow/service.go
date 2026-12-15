@@ -54,6 +54,7 @@ type SubmitInput struct {
 	Supersedes      string
 	EffectiveDate   string
 	ReasonOfChanges string
+	SignLayout      string
 	FileName        string
 	FileBytes       []byte
 	ApproverIDs     []int64
@@ -179,17 +180,18 @@ func (s *Service) SubmitSOP(sender *models.User, in SubmitInput) (*models.SOP, e
 	}
 	defer tx.Rollback()
 
+	signLayout := models.NormalizeSignLayout(in.SignLayout)
 	res, err := tx.Exec(`
 		INSERT INTO sops (
 			doc_type, doc_no, related_sop, title, revision_no, supersedes, issue_date, effective_date, reason_of_changes,
 			source_file_name, source_file_path, owner_department_id, created_by,
 			creator_name_snapshot, creator_position_snapshot, creator_dept_snapshot, creator_sign_snapshot,
-			submitted_at, status, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			submitted_at, status, sign_layout, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, docType, docNo, relatedSOP, title, revNo, supersedes, issueDate, effDate, reason,
 		in.FileName, safeName, sender.DepartmentID, sender.ID,
 		sender.FullName, sender.Position, sender.DepartmentName, sender.SignaturePath,
-		now, models.SOPStatusPending, now, now)
+		now, models.SOPStatusPending, signLayout, now, now)
 	if err != nil {
 		return nil, fmt.Errorf("insert sop: %w", err)
 	}
@@ -653,6 +655,7 @@ func (s *Service) RegeneratePDF(sopID int64, preParsedBodyHTML string) error {
 		IssueDate:     sop.IssueDate,
 		EffectiveDate: sop.EffectiveDate,
 		Status:        sop.Status,
+		SignLayout:    sop.SignLayoutOrDefault(),
 		BodyHTML:      bodyHTML,
 		Signatories:   sigs,
 	})
@@ -676,6 +679,30 @@ func (s *Service) RegeneratePDF(sopID int64, preParsedBodyHTML string) error {
 	if oldPDF != "" && oldPDF != pdfName {
 		_ = os.Remove(filepath.Join(s.pdfDir, filepath.Base(oldPDF)))
 	}
+	return nil
+}
+
+// UpdateSignLayout changes the PDF Signatory Block layout design for a document and re-renders its PDF.
+func (s *Service) UpdateSignLayout(actor *models.User, sopID int64, layout, ip string) error {
+	sop, err := s.GetSOPByID(sopID)
+	if err != nil {
+		return err
+	}
+	if sop.IsPrevious {
+		return errors.New("previous uploaded files do not use a generated signatory block")
+	}
+	if !actor.IsAdmin() && sop.CreatedBy != actor.ID {
+		return ErrNotAllowed
+	}
+	norm := models.NormalizeSignLayout(layout)
+	if _, err := s.db.Exec(`UPDATE sops SET sign_layout = ?, updated_at = ? WHERE id = ?`, norm, time.Now(), sopID); err != nil {
+		return err
+	}
+	if err := s.RegeneratePDF(sopID, ""); err != nil {
+		return err
+	}
+	s.logAudit(&actor.ID, actor.FullName, &sopID, sop.DocNo, "SOP_SIGN_LAYOUT_UPDATED",
+		fmt.Sprintf("Changed Signatory Layout to %s", norm), ip)
 	return nil
 }
 
@@ -743,6 +770,7 @@ type SubmitPreviousInput struct {
 	IssueDate       string
 	EffectiveDate   string
 	ReasonOfChanges string
+	SignLayout      string
 	FileName        string
 	FileBytes       []byte
 	TargetUserIDs   []int64
@@ -933,7 +961,7 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 		       s.reason_of_changes, s.source_file_name, s.source_file_path, s.current_pdf_path, s.pdf_sha256,
 		       s.owner_department_id, d.name, s.created_by,
 		       s.creator_name_snapshot, s.creator_position_snapshot, s.creator_dept_snapshot, s.creator_sign_snapshot,
-		       s.submitted_at, s.status, s.is_previous, s.return_remarks, s.returned_by_name, s.approved_at, s.created_at, s.updated_at
+		       s.submitted_at, s.status, s.is_previous, COALESCE(NULLIF(s.sign_layout, ''), 'classic-grid'), s.return_remarks, s.returned_by_name, s.approved_at, s.created_at, s.updated_at
 		FROM sops s
 		JOIN departments d ON d.id = s.owner_department_id
 		WHERE s.id = ?
@@ -942,7 +970,7 @@ func (s *Service) GetSOPByID(id int64) (*models.SOP, error) {
 		&sop.ReasonOfChanges, &sop.SourceFileName, &sop.SourceFilePath, &sop.CurrentPDFPath, &sop.PDFSHA256,
 		&sop.OwnerDepartmentID, &sop.OwnerDepartmentName, &sop.CreatedBy,
 		&sop.CreatorName, &sop.CreatorPosition, &sop.CreatorDeptName, &sop.CreatorSignPath,
-		&sop.SubmittedAt, &sop.Status, &isPrev, &sop.ReturnRemarks, &sop.ReturnedByName, &approvedAt, &sop.CreatedAt, &sop.UpdatedAt,
+		&sop.SubmittedAt, &sop.Status, &isPrev, &sop.SignLayout, &sop.ReturnRemarks, &sop.ReturnedByName, &approvedAt, &sop.CreatedAt, &sop.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err

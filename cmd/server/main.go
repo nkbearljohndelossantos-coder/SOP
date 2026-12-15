@@ -48,8 +48,13 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	// Static assets
+	// Static assets & favicon
 	mux.Handle("GET /static/", app.StaticHandler())
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(logoPNG)
+	})
 
 	// Auth & Invite-Only Registration routes
 	mux.HandleFunc("GET /login", app.HandleLoginPage)
@@ -90,6 +95,7 @@ func main() {
 	mux.HandleFunc("POST /sops/{id}/return", authSvc.RequireAuth(app.HandleSOPReturn))
 	mux.HandleFunc("POST /sops/{id}/resubmit", authSvc.RequireAuth(app.HandleSOPResubmit))
 	mux.HandleFunc("POST /sops/{id}/recipients", authSvc.RequireAuth(app.HandleSOPAddRecipients))
+	mux.HandleFunc("POST /sops/{id}/sign-layout", authSvc.RequireAuth(app.HandleSOPUpdateSignLayout))
 	mux.HandleFunc("POST /sops/{id}/acknowledge", authSvc.RequireAuth(app.HandleSOPAcknowledge))
 
 	// Form & Attachments

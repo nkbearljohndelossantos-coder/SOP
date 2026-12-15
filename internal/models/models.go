@@ -216,6 +216,7 @@ type SOP struct {
 	SubmittedAt         time.Time  `json:"submitted_at"`
 	Status              string     `json:"status"`
 	IsPrevious          bool       `json:"is_previous"`
+	SignLayout          string     `json:"sign_layout"`
 	ReturnRemarks       string     `json:"return_remarks"`
 	ReturnedByName      string     `json:"returned_by_name,omitempty"`
 	ApprovedAt          *time.Time `json:"approved_at,omitempty"`
@@ -230,6 +231,35 @@ type SOP struct {
 	SignedCount     int                 `json:"signed_count,omitempty"`
 	TotalApprovers  int                 `json:"total_approvers,omitempty"`
 	IsAcknowledged  bool                `json:"is_acknowledged,omitempty"`
+}
+
+const (
+	SignLayoutClassicGrid       = "classic-grid"
+	SignLayoutExecutiveNavyGold = "executive-navy-gold"
+	SignLayoutISOTableRows      = "iso-table-rows"
+	SignLayoutMinimalClean      = "minimal-clean"
+)
+
+var ValidSignLayouts = map[string]bool{
+	SignLayoutClassicGrid:       true,
+	SignLayoutExecutiveNavyGold: true,
+	SignLayoutISOTableRows:      true,
+	SignLayoutMinimalClean:      true,
+}
+
+func NormalizeSignLayout(raw string) string {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	if ValidSignLayouts[v] {
+		return v
+	}
+	return SignLayoutClassicGrid
+}
+
+func (s *SOP) SignLayoutOrDefault() string {
+	if s == nil {
+		return SignLayoutClassicGrid
+	}
+	return NormalizeSignLayout(s.SignLayout)
 }
 
 func (s *SOP) IsWIP() bool {

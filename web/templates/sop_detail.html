@@ -214,6 +214,18 @@
         <h3 class="card-title">Signatories &amp; Approval Chain</h3>
       </div>
       <div class="card-body">
+        {{if .Data.CanChangeSignLayout}}
+        <form method="POST" action="/sops/{{$sop.ID}}/sign-layout" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:14px; padding:10px 12px; border-radius:9px; background:var(--surface-alt); border:1px solid var(--border);">
+          <label for="sign_layout_select" style="font-size:12.5px; font-weight:700; color:var(--text-secondary); white-space:nowrap;">PDF Sign Layout:</label>
+          <select id="sign_layout_select" name="sign_layout" class="form-control" style="flex:1; min-width:170px; height:36px; min-height:36px; font-size:13px;">
+            <option value="classic-grid" {{if eq $sop.SignLayoutOrDefault "classic-grid"}}selected{{end}}>Classic ISO Grid</option>
+            <option value="executive-navy-gold" {{if eq $sop.SignLayoutOrDefault "executive-navy-gold"}}selected{{end}}>Executive Navy &amp; Gold</option>
+            <option value="iso-table-rows" {{if eq $sop.SignLayoutOrDefault "iso-table-rows"}}selected{{end}}>ISO Audit Rows (Table)</option>
+            <option value="minimal-clean" {{if eq $sop.SignLayoutOrDefault "minimal-clean"}}selected{{end}}>Minimalist Clean Lines</option>
+          </select>
+          <button type="submit" class="btn btn-outline btn-sm">Apply to PDF</button>
+        </form>
+        {{end}}
         <div class="timeline">
           <!-- Prepared By -->
           <div class="timeline-item">

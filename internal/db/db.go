@@ -3,12 +3,18 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"runtime"
 
 	_ "modernc.org/sqlite"
 )
 
 func Open(dbPath string) (*sql.DB, error) {
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)", dbPath)
+	journalMode := "WAL"
+	if runtime.GOOS == "windows" {
+		// DELETE mode avoids -shm/-wal file handle drops on mapped/network Windows drives.
+		journalMode = "DELETE"
+	}
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(%s)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)", dbPath, journalMode)
 	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)

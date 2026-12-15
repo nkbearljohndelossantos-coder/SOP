@@ -1604,3 +1604,86 @@ html[data-theme="aurora-glass"] .lock-bar-text {
 @media (max-width: 460px) {
   .theme-grid { grid-template-columns: 1fr; }
 }
+
+/* =========================================================================
+   PDF SIGNATORY BLOCK LAYOUT PICKER CARDS
+   ========================================================================= */
+.sign-layout-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+.sign-layout-card {
+  display: flex;
+  flex-direction: column;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+  position: relative;
+}
+.sign-layout-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold);
+}
+.sign-layout-card.checked {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.sign-layout-card input[type="radio"] {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--gold-dark);
+  z-index: 2;
+  cursor: pointer;
+}
+.sl-preview {
+  height: 82px;
+  padding: 8px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.sl-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; flex: 1; }
+.sl-ink {
+  height: 12px;
+  width: 60%;
+  margin: 4px auto 2px;
+  border-radius: 99px;
+  background: radial-gradient(circle at 30% 60%, #1e293b 2px, transparent 3px), linear-gradient(115deg, transparent 30%, #334155 48%, transparent 64%);
+}
+.sl-rule { height: 1.5px; background: #475569; margin: 2px 6px; }
+.sl-info { padding: 9px 11px 11px; }
+.sl-name { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.sl-desc { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; line-height: 1.35; }
+
+/* Mini Preview 1: Classic ISO Grid */
+.sl-classic .sl-bar { background: #f8f5ec; border: 1px solid #334155; font-size: 7px; font-weight: 800; color: #1e293b; padding: 2px 5px; }
+.sl-classic .sl-cell { border: 1px solid #64748b; display: flex; flex-direction: column; }
+.sl-classic .sl-sub { background: #f1f5f9; font-size: 6px; font-weight: 700; text-align: center; color: #334155; padding: 1px; border-bottom: 1px solid #cbd5e1; }
+.sl-classic .sl-cell.is-gold .sl-sub { background: #fdf8ec; color: #946d22; border-bottom-color: #ead7ad; }
+
+/* Mini Preview 2: Executive Navy & Gold */
+.sl-exec .sl-bar { background: linear-gradient(135deg, #13203b, #1e2f54); border-bottom: 2px solid #c59b3b; color: #f8e3a3; font-size: 7px; font-weight: 800; padding: 3px 6px; border-radius: 4px 4px 0 0; }
+.sl-exec .sl-ecard { background: #f8fafc; border: 1px solid #cbd5e1; border-top: 2.5px solid #1e2f54; border-radius: 4px; padding: 3px; }
+.sl-exec .sl-ecard.is-gold { border-top-color: #b58932; background: #fffdf8; }
+.sl-exec .sl-pill { height: 5px; width: 55%; margin: 4px auto 0; border-radius: 99px; background: #a7f3d0; }
+
+/* Mini Preview 3: ISO Audit Rows */
+.sl-iso .sl-bar { background: #1e293b; color: #ffffff; font-size: 6.5px; font-weight: 700; padding: 3px 5px; letter-spacing: 0.3px; }
+.sl-iso .sl-row { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 4px; border: 1px solid #94a3b8; padding: 5px 5px; background: #ffffff; }
+.sl-iso .sl-row.is-gold { background: #fffbf0; }
+.sl-iso .sl-row span { height: 6px; border-radius: 3px; background: #cbd5e1; display: block; }
+
+/* Mini Preview 4: Minimalist Clean */
+.sl-min .sl-mhead { font-size: 7px; font-weight: 800; letter-spacing: 0.7px; color: #475569; border-bottom: 1.5px solid #b58932; padding-bottom: 2px; margin-bottom: 4px; }
+.sl-min .sl-mcol { padding: 4px 4px 0; }
+.sl-min .sl-mcol.is-gold .sl-rule { background: #b58932; }

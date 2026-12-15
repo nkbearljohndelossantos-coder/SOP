@@ -180,6 +180,7 @@ func (a *App) HandleSOPUploadSubmit(w http.ResponseWriter, r *http.Request) {
 		Supersedes:      r.FormValue("supersedes"),
 		EffectiveDate:   r.FormValue("effective_date"),
 		ReasonOfChanges: r.FormValue("reason_of_changes"),
+		SignLayout:      r.FormValue("sign_layout"),
 		FileName:        hdr.Filename,
 		FileBytes:       fileBytes,
 		ApproverIDs:     approverIDs,
@@ -246,6 +247,7 @@ func (a *App) HandleSOPUploadPreviousSubmit(w http.ResponseWriter, r *http.Reque
 		IssueDate:       r.FormValue("issue_date"),
 		EffectiveDate:   r.FormValue("effective_date"),
 		ReasonOfChanges: r.FormValue("reason_of_changes"),
+		SignLayout:      r.FormValue("sign_layout"),
 		FileName:        hdr.Filename,
 		FileBytes:       fileBytes,
 		TargetUserIDs:   targetUserIDs,
@@ -334,6 +336,7 @@ func (a *App) HandleSOPDetail(w http.ResponseWriter, r *http.Request) {
 			"ActiveStep":          activeStep,
 			"CanSignNow":          canSignNow,
 			"CanResubmit":         canResubmit,
+			"CanChangeSignLayout": !sop.IsPrevious && (sop.CreatedBy == u.ID || u.IsAdmin()),
 			"CanManageRecipients": sop.IsPrevious && (sop.CreatedBy == u.ID || u.IsAdmin()),
 			"IsDocxSource":        strings.HasSuffix(strings.ToLower(sop.SourceFileName), ".docx"),
 			"IsAcknowledged":      isAcked,
@@ -500,6 +503,7 @@ func (a *App) HandleSOPResubmit(w http.ResponseWriter, r *http.Request) {
 		Supersedes:      r.FormValue("supersedes"),
 		EffectiveDate:   r.FormValue("effective_date"),
 		ReasonOfChanges: r.FormValue("reason_of_changes"),
+		SignLayout:      r.FormValue("sign_layout"),
 		FileName:        hdr.Filename,
 		FileBytes:       fileBytes,
 		ApproverIDs:     parseInt64Slice(r.Form["approver_ids"]),
@@ -527,6 +531,23 @@ func (a *App) HandleSOPAcknowledge(w http.ResponseWriter, r *http.Request) {
 		a.setFlashError(w, err.Error())
 	} else {
 		a.setFlashSuccess(w, "Thank you! Your Read & Acknowledge record has been logged.")
+	}
+	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
+}
+
+func (a *App) HandleSOPUpdateSignLayout(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	sopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	_ = r.ParseForm()
+	layout := r.FormValue("sign_layout")
+	if err := a.Workflow.UpdateSignLayout(u, sopID, layout, auth.ClientIP(r)); err != nil {
+		a.setFlashError(w, "Could not update Signatory Layout: "+err.Error())
+	} else {
+		a.setFlashSuccess(w, "PDF Signatory Block layout updated and re-rendered!")
 	}
 	http.Redirect(w, r, fmt.Sprintf("/sops/%d", sopID), http.StatusSeeOther)
 }

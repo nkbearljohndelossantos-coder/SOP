@@ -198,6 +198,79 @@
     </div>
   </div>
 
+  <!-- Step 5: PDF Signatory Block Layout Design -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Step 5: PDF Signatory Block Design</h3>
+        <div class="form-hint" style="margin:2px 0 0;">
+          Choose how the E-Signature &amp; Approval Signatory Block will look at the bottom of your rendered Official NKB PDF.
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="sign-layout-grid">
+        <label class="sign-layout-card checked">
+          <input type="radio" class="sign-layout-radio" name="sign_layout" value="classic-grid" checked/>
+          <div class="sl-preview sl-classic">
+            <div class="sl-bar">DOCUMENT SIGNATORIES</div>
+            <div class="sl-cols">
+              <div class="sl-cell"><div class="sl-sub">PREPARED</div><div class="sl-ink"></div><div class="sl-rule"></div></div>
+              <div class="sl-cell is-gold"><div class="sl-sub">FINAL</div><div class="sl-ink"></div><div class="sl-rule"></div></div>
+            </div>
+          </div>
+          <div class="sl-info">
+            <div class="sl-name">Classic ISO Grid</div>
+            <div class="sl-desc">Structured boxed grid with cream header &amp; gold final highlight.</div>
+          </div>
+        </label>
+
+        <label class="sign-layout-card">
+          <input type="radio" class="sign-layout-radio" name="sign_layout" value="executive-navy-gold"/>
+          <div class="sl-preview sl-exec">
+            <div class="sl-bar">NKB VERIFIED E-SIGN</div>
+            <div class="sl-cols">
+              <div class="sl-ecard"><div class="sl-ink"></div><div class="sl-rule"></div><div class="sl-pill"></div></div>
+              <div class="sl-ecard is-gold"><div class="sl-ink"></div><div class="sl-rule"></div><div class="sl-pill"></div></div>
+            </div>
+          </div>
+          <div class="sl-info">
+            <div class="sl-name">Executive Navy &amp; Gold</div>
+            <div class="sl-desc">Navy banner, rounded signatory cards &amp; green verified stamp pills.</div>
+          </div>
+        </label>
+
+        <label class="sign-layout-card">
+          <input type="radio" class="sign-layout-radio" name="sign_layout" value="iso-table-rows"/>
+          <div class="sl-preview sl-iso">
+            <div class="sl-bar">ROLE | NAME | E-SIGN | DATE</div>
+            <div class="sl-row"><span></span><span></span><span></span></div>
+            <div class="sl-row is-gold"><span></span><span></span><span></span></div>
+          </div>
+          <div class="sl-info">
+            <div class="sl-name">ISO Audit Rows</div>
+            <div class="sl-desc">Compact horizontal table rows — ideal for 3+ approvers.</div>
+          </div>
+        </label>
+
+        <label class="sign-layout-card">
+          <input type="radio" class="sign-layout-radio" name="sign_layout" value="minimal-clean"/>
+          <div class="sl-preview sl-min">
+            <div class="sl-mhead">SIGNATORIES</div>
+            <div class="sl-cols">
+              <div class="sl-mcol"><div class="sl-ink"></div><div class="sl-rule"></div></div>
+              <div class="sl-mcol is-gold"><div class="sl-ink"></div><div class="sl-rule"></div></div>
+            </div>
+          </div>
+          <div class="sl-info">
+            <div class="sl-name">Minimalist Clean</div>
+            <div class="sl-desc">Open borderless executive signature lines with thin gold header.</div>
+          </div>
+        </label>
+      </div>
+    </div>
+  </div>
+
   <!-- Submit Bar -->
   <div class="card">
     <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">

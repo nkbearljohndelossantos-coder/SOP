@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS sops (
 	submitted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	status TEXT NOT NULL DEFAULT 'PENDING_APPROVAL',
 	is_previous INTEGER NOT NULL DEFAULT 0,
+	sign_layout TEXT NOT NULL DEFAULT 'classic-grid',
 	return_remarks TEXT NOT NULL DEFAULT '',
 	returned_by_name TEXT NOT NULL DEFAULT '',
 	approved_at DATETIME,
@@ -217,6 +218,7 @@ func Migrate(conn *sql.DB) error {
 	_, _ = conn.Exec(`ALTER TABLE sops ADD COLUMN is_previous INTEGER NOT NULL DEFAULT 0`)
 	_, _ = conn.Exec(`ALTER TABLE sops ADD COLUMN doc_type TEXT NOT NULL DEFAULT 'SOP'`)
 	_, _ = conn.Exec(`ALTER TABLE sops ADD COLUMN related_sop TEXT NOT NULL DEFAULT ''`)
+	_, _ = conn.Exec(`ALTER TABLE sops ADD COLUMN sign_layout TEXT NOT NULL DEFAULT 'classic-grid'`)
 	// Ensure all SOP approvers are synced as copy recipients and remove any stale notifications
 	// referencing SOPs the user is no longer authorized to access.
 	_, _ = conn.Exec(`

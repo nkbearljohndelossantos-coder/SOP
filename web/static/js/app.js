@@ -219,6 +219,17 @@ function initChecklists() {
   finalRadios.forEach(rb => rb.addEventListener('change', syncFinalApprover));
   syncFinalApprover();
 
+  // PDF Signatory Layout Design Cards
+  const signLayoutRadios = document.querySelectorAll('.sign-layout-radio');
+  function syncSignLayout() {
+    signLayoutRadios.forEach(rb => {
+      const card = rb.closest('.sign-layout-card');
+      if (card) card.classList.toggle('checked', rb.checked);
+    });
+  }
+  signLayoutRadios.forEach(rb => rb.addEventListener('change', syncSignLayout));
+  syncSignLayout();
+
   // Select All / Clear All Approvers
   const selAllBtn = document.getElementById('select-all-approvers');
   const clrAllBtn = document.getElementById('clear-all-approvers');
