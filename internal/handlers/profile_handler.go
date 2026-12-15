@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -253,6 +254,62 @@ func (a *App) HandleProfileSignatureUpload(w http.ResponseWriter, r *http.Reques
 	http.Redirect(w, r, "/profile", http.StatusSeeOther)
 }
 
+func (a *App) HandleProfileAvatarUpload(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	if err := r.ParseMultipartForm(10 << 20); err != nil {
+		a.setFlashError(w, "Profile picture too large (maximum 8 MB).")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	file, _, err := r.FormFile("avatar_file")
+	if err != nil {
+		a.setFlashError(w, "Please choose a PNG or JPG image for your profile picture.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+	defer file.Close()
+
+	filename, err := signature.ProcessAvatarImage(file, a.Cfg.AvatarDir, u.ID)
+	if err != nil {
+		a.setFlashError(w, "Could not process profile picture: "+err.Error())
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	oldAvatar := u.AvatarPath
+	if _, err := a.DB.Exec(`UPDATE users SET avatar_path = ? WHERE id = ?`, filename, u.ID); err != nil {
+		a.setFlashError(w, "Database error saving profile picture.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+	if oldAvatar != "" && oldAvatar != filename {
+		_ = os.Remove(filepath.Join(a.Cfg.AvatarDir, filepath.Base(oldAvatar)))
+	}
+
+	_, _ = a.DB.Exec(`INSERT INTO audit_logs (user_id, user_name, action, details, ip_address) VALUES (?, ?, 'AVATAR_UPDATED', 'Updated profile picture', ?)`,
+		u.ID, u.FullName, auth.ClientIP(r))
+
+	a.setFlashSuccess(w, "Profile picture updated successfully!")
+	http.Redirect(w, r, "/profile", http.StatusSeeOther)
+}
+
+func (a *App) HandleServeAvatar(w http.ResponseWriter, r *http.Request) {
+	name := filepath.Base(r.PathValue("filename"))
+	if name == "" || name == "." || strings.Contains(name, "..") {
+		http.NotFound(w, r)
+		return
+	}
+	full := filepath.Join(a.Cfg.AvatarDir, name)
+	if _, err := os.Stat(full); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	http.ServeFile(w, r, full)
+}
+
 func (a *App) HandleServeSignature(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(r.PathValue("filename"))
 	if name == "" || name == "." || strings.Contains(name, "..") {
@@ -267,4 +324,41 @@ func (a *App) HandleServeSignature(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "private, max-age=300")
 	http.ServeFile(w, r, full)
+}
+
+func (a *App) HandleProfileUpdateTheme(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	var rawTheme string
+	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
+		var payload struct {
+			Theme string `json:"theme"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err == nil {
+			rawTheme = payload.Theme
+		}
+	} else {
+		_ = r.ParseForm()
+		rawTheme = r.FormValue("theme")
+	}
+
+	theme := models.NormalizeTheme(rawTheme)
+	if _, err := a.DB.Exec(`UPDATE users SET theme = ? WHERE id = ?`, theme, u.ID); err != nil {
+		if strings.Contains(r.Header.Get("Accept"), "application/json") || strings.Contains(r.Header.Get("Content-Type"), "application/json") {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Failed to save theme"})
+			return
+		}
+		a.setFlashError(w, "Could not save theme preference.")
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+		return
+	}
+
+	if strings.Contains(r.Header.Get("Accept"), "application/json") || strings.Contains(r.Header.Get("Content-Type"), "application/json") {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "theme": theme})
+		return
+	}
+	a.setFlashSuccess(w, "Workspace theme updated!")
+	http.Redirect(w, r, "/profile", http.StatusSeeOther)
 }

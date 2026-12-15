@@ -1,4 +1,35 @@
 {{define "content"}}
+<!-- Profile Picture Card (Always Available for Upload / Update) -->
+<div class="card">
+  <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap;">
+    <div style="display:flex; align-items:center; gap:16px;">
+      {{if .User.HasAvatar}}
+      <img src="/avatars/{{.User.AvatarPath}}" alt="{{.User.FullName}}" class="profile-avatar-lg"/>
+      {{else}}
+      <div class="profile-avatar-lg profile-avatar-fallback">{{initials .User.FullName}}</div>
+      {{end}}
+      <div>
+        <h3 style="margin:0 0 2px; font-size:18px;">{{.User.FullName}}</h3>
+        <div style="font-size:13.5px; color:var(--text-secondary);">{{.User.Position}}</div>
+        <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">{{.User.EmployeeNo}} &middot; {{.User.Email}}</div>
+      </div>
+    </div>
+
+    <form method="POST" action="/profile/avatar" enctype="multipart/form-data" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+        <span>Choose Photo (PNG/JPG)</span>
+        <input type="file" name="avatar_file" accept="image/png,image/jpeg" required style="display:none;" onchange="this.closest('form').querySelector('.avatar-chosen-name').textContent = this.files[0] ? this.files[0].name : '';"/>
+      </label>
+      <span class="avatar-chosen-name" style="font-size:12.5px; color:var(--text-muted); max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+      <button type="submit" class="btn btn-primary btn-sm">Upload Profile Pic</button>
+      <button type="button" class="theme-trigger-btn" onclick="openThemeStudio()">
+        <span class="theme-trigger-dot"></span>
+        <span>Theme Studio</span>
+      </button>
+    </form>
+  </div>
+</div>
+
 {{if .User.ProfileLocked}}
 <!-- LOCKED STATE: Read-Only Verified Profile & E-Signature -->
 <div class="alert alert-success" style="align-items:center;">
@@ -211,7 +242,7 @@
   <!-- Unified Save & Lock Action Bar -->
   <div class="card" style="border-color: var(--gold-border); background: var(--gold-light);">
     <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
-      <div style="font-size:13.5px; color:var(--navy);">
+      <div class="lock-bar-text" style="font-size:13.5px; color:var(--text);">
         <strong>Final Check:</strong> Saving will permanently lock your <strong>Employee Number</strong>, <strong>Full Name</strong>, <strong>Position</strong>, <strong>Email</strong>, and <strong>E-Signature</strong>.
       </div>
       <button type="submit" class="btn btn-primary btn-lg">

@@ -161,8 +161,17 @@
         {{range $u := .Data.Users}}
         <tr>
           <td>
-            <div style="font-weight:700;">{{$u.FullName}}</div>
-            <div style="font-size:12px; color:var(--text-muted);">{{$u.EmployeeNo}} &middot; {{$u.Email}}</div>
+            <div style="display:flex; align-items:center; gap:10px;">
+              {{if $u.HasAvatar}}
+              <img src="/avatars/{{$u.AvatarPath}}" alt="{{$u.FullName}}" class="avatar avatar-img" style="width:34px;height:34px;border-radius:50%;"/>
+              {{else}}
+              <div class="avatar" style="width:34px;height:34px;border-radius:50%;font-size:12px;">{{initials $u.FullName}}</div>
+              {{end}}
+              <div>
+                <div style="font-weight:700;">{{$u.FullName}}</div>
+                <div style="font-size:12px; color:var(--text-muted);">{{$u.EmployeeNo}} &middot; {{$u.Email}}</div>
+              </div>
+            </div>
           </td>
           <td>{{$u.Position}}</td>
           <td>

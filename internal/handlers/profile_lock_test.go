@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -244,5 +246,136 @@ func TestAdminInviteRegistrationFlow(t *testing.T) {
 	}
 	if _, err := authSvc.GetUserByEmail("blocked@nkbmanufacturing.com"); err == nil {
 		t.Fatalf("expected 2nd user on max_uses=1 invite to be blocked")
+	}
+}
+
+func makeAvatarPNGBytes(t *testing.T, w, h int, c color.NRGBA) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestProfileAvatarUpload(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("SOP_DATA_DIR", tmp)
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.Open(cfg.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	logoPNG, _ := web.Assets.ReadFile("static/img/nkb-logo.png")
+	authSvc := auth.NewService(conn, false)
+	renderer := pdfengine.NewRenderer(cfg.BrowserPath, cfg.SignDir, logoPNG)
+	wfSvc := workflow.NewService(conn, renderer, cfg.UploadDir, cfg.PDFDir)
+	app, err := handlers.NewApp(conn, cfg, authSvc, wfSvc, logoPNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	admin, err := authSvc.GetUserByEmail("admin@nkb.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Lock admin profile first to prove Profile Picture can still be updated even when locked
+	_, _ = conn.Exec(`UPDATE users SET profile_locked = 1 WHERE id = ?`, admin.ID)
+	admin, _ = authSvc.GetUserByID(admin.ID)
+	if !admin.ProfileLocked {
+		t.Fatalf("expected admin profile to be locked for test")
+	}
+
+	// 2. Upload rectangular PNG (400x200) -> should crop & resize to 256x256 PNG
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, err := mw.CreateFormFile("avatar_file", "portrait.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = fw.Write(makeAvatarPNGBytes(t, 400, 200, color.NRGBA{30, 64, 175, 255}))
+	_ = mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/profile/avatar", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req = req.WithContext(auth.WithUser(req.Context(), admin))
+	rec := httptest.NewRecorder()
+	app.HandleProfileAvatarUpload(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 redirect after avatar upload, got %d", rec.Code)
+	}
+
+	updated, err := authSvc.GetUserByID(admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated.HasAvatar() {
+		t.Fatalf("expected user AvatarPath to be set after upload")
+	}
+	avatarFile := filepath.Join(cfg.AvatarDir, updated.AvatarPath)
+	raw, err := os.ReadFile(avatarFile)
+	if err != nil {
+		t.Fatalf("expected saved avatar file at %s: %v", avatarFile, err)
+	}
+	decoded, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("expected valid PNG avatar: %v", err)
+	}
+	if decoded.Bounds().Dx() != 256 || decoded.Bounds().Dy() != 256 {
+		t.Fatalf("expected 256x256 avatar, got %dx%d", decoded.Bounds().Dx(), decoded.Bounds().Dy())
+	}
+
+	// 3. Serve avatar via GET /avatars/{filename}
+	serveReq := httptest.NewRequest(http.MethodGet, "/avatars/"+updated.AvatarPath, nil)
+	serveReq.SetPathValue("filename", updated.AvatarPath)
+	serveRec := httptest.NewRecorder()
+	app.HandleServeAvatar(serveRec, serveReq)
+	if serveRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 serving avatar, got %d", serveRec.Code)
+	}
+	if ct := serveRec.Header().Get("Content-Type"); !strings.Contains(ct, "image/png") {
+		t.Fatalf("expected image/png content-type, got %q", ct)
+	}
+
+	// 4. Update Designer Theme via JSON (allowed even when profile is locked)
+	themeReq := httptest.NewRequest(http.MethodPost, "/profile/theme", strings.NewReader(`{"theme":"aurora-glass"}`))
+	themeReq.Header.Set("Content-Type", "application/json")
+	themeReq.Header.Set("Accept", "application/json")
+	themeReq = themeReq.WithContext(auth.WithUser(themeReq.Context(), updated))
+	themeRec := httptest.NewRecorder()
+	app.HandleProfileUpdateTheme(themeRec, themeReq)
+	if themeRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 updating theme, got %d", themeRec.Code)
+	}
+	themed, err := authSvc.GetUserByID(admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if themed.ThemeOrDefault() != "aurora-glass" {
+		t.Fatalf("expected persisted theme aurora-glass, got %q", themed.ThemeOrDefault())
+	}
+
+	// Invalid theme falls back safely to executive-gold
+	badReq := httptest.NewRequest(http.MethodPost, "/profile/theme", strings.NewReader(`{"theme":"invalid-xyz"}`))
+	badReq.Header.Set("Content-Type", "application/json")
+	badReq = badReq.WithContext(auth.WithUser(badReq.Context(), themed))
+	app.HandleProfileUpdateTheme(httptest.NewRecorder(), badReq)
+	fallback, _ := authSvc.GetUserByID(admin.ID)
+	if fallback.ThemeOrDefault() != "executive-gold" {
+		t.Fatalf("expected fallback theme executive-gold, got %q", fallback.ThemeOrDefault())
 	}
 }

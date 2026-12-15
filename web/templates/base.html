@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="{{if .User}}{{.User.ThemeOrDefault}}{{else}}executive-gold{{end}}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
@@ -91,7 +91,11 @@
 
     <div class="sidebar-footer">
       <div class="user-chip">
+        {{if .User.HasAvatar}}
+        <img src="/avatars/{{.User.AvatarPath}}" alt="{{.User.FullName}}" class="avatar avatar-img"/>
+        {{else}}
         <div class="avatar">{{initials .User.FullName}}</div>
+        {{end}}
         <div class="user-chip-info">
           <div class="user-chip-name">{{.User.FullName}}</div>
           <div class="user-chip-meta">{{.User.Position}}</div>
@@ -112,6 +116,10 @@
         <h2 class="page-title">{{.Title}}</h2>
       </div>
       <div class="topbar-actions">
+        <button type="button" class="theme-trigger-btn" onclick="openThemeStudio()" title="Customize Workspace Theme &amp; Design">
+          <span class="theme-trigger-dot"></span>
+          <span class="hide-mobile">Themes</span>
+        </button>
         <a href="/template/download" class="btn btn-outline btn-sm hide-mobile">SOP Format (.docx)</a>
         <a href="/template/download-wip" class="btn btn-outline btn-sm hide-mobile">WIP Format (.docx)</a>
         <a href="/sops/upload" class="btn btn-primary btn-sm">+ Upload SOP / WIP</a>
@@ -162,6 +170,93 @@
     </a>
   </div>
 </nav>
+
+<!-- Designer Theme Studio Modal -->
+<div id="theme-studio-modal" class="theme-modal-backdrop" onclick="if(event.target===this) closeThemeStudio()" role="dialog" aria-modal="true" aria-labelledby="theme-studio-title">
+  <div class="theme-modal">
+    <div class="theme-modal-head">
+      <div>
+        <h3 id="theme-studio-title">&#10024; Theme Studio &amp; Designs</h3>
+        <div class="theme-modal-sub">Choose a patterned designer theme — changes apply instantly and save to your account.</div>
+      </div>
+      <button type="button" class="theme-modal-close" onclick="closeThemeStudio()" aria-label="Close">&times;</button>
+    </div>
+
+    <div class="theme-grid">
+      <button type="button" class="theme-card tp-executive-gold" data-theme-option="executive-gold" onclick="selectWorkspaceTheme('executive-gold')">
+        <div class="theme-preview">
+          <div class="theme-prev-side"><div class="theme-prev-brand"></div><div class="theme-prev-nav act"></div><div class="theme-prev-nav"></div><div class="theme-prev-nav"></div></div>
+          <div class="theme-prev-main"><div class="theme-prev-bar"></div><div class="theme-prev-cards"><div class="theme-prev-box"></div><div class="theme-prev-box"></div></div></div>
+          <span class="theme-active-tag">Active</span>
+        </div>
+        <div class="theme-meta">
+          <div class="theme-name-row"><span class="theme-name">Executive Gold</span><span class="theme-mode-pill">Light</span></div>
+          <div class="theme-desc">Diamond-lattice alabaster canvas with royal navy &amp; burnished NKB gold.</div>
+        </div>
+      </button>
+
+      <button type="button" class="theme-card tp-obsidian-midnight" data-theme-option="obsidian-midnight" onclick="selectWorkspaceTheme('obsidian-midnight')">
+        <div class="theme-preview">
+          <div class="theme-prev-side"><div class="theme-prev-brand"></div><div class="theme-prev-nav act"></div><div class="theme-prev-nav"></div><div class="theme-prev-nav"></div></div>
+          <div class="theme-prev-main"><div class="theme-prev-bar"></div><div class="theme-prev-cards"><div class="theme-prev-box"></div><div class="theme-prev-box"></div></div></div>
+          <span class="theme-active-tag">Active</span>
+        </div>
+        <div class="theme-meta">
+          <div class="theme-name-row"><span class="theme-name">Obsidian Midnight</span><span class="theme-mode-pill">Dark</span></div>
+          <div class="theme-desc">Art-deco chevron constellation backdrop with champagne-gold trim.</div>
+        </div>
+      </button>
+
+      <button type="button" class="theme-card tp-industrial-blueprint" data-theme-option="industrial-blueprint" onclick="selectWorkspaceTheme('industrial-blueprint')">
+        <div class="theme-preview">
+          <div class="theme-prev-side"><div class="theme-prev-brand"></div><div class="theme-prev-nav act"></div><div class="theme-prev-nav"></div><div class="theme-prev-nav"></div></div>
+          <div class="theme-prev-main"><div class="theme-prev-bar"></div><div class="theme-prev-cards"><div class="theme-prev-box"></div><div class="theme-prev-box"></div></div></div>
+          <span class="theme-active-tag">Active</span>
+        </div>
+        <div class="theme-meta">
+          <div class="theme-name-row"><span class="theme-name">Industrial Blueprint</span><span class="theme-mode-pill">Technical</span></div>
+          <div class="theme-desc">Precision CAD graph-paper grid &amp; crosshairs with cobalt engineering sidebar.</div>
+        </div>
+      </button>
+
+      <button type="button" class="theme-card tp-emerald-botanical" data-theme-option="emerald-botanical" onclick="selectWorkspaceTheme('emerald-botanical')">
+        <div class="theme-preview">
+          <div class="theme-prev-side"><div class="theme-prev-brand"></div><div class="theme-prev-nav act"></div><div class="theme-prev-nav"></div><div class="theme-prev-nav"></div></div>
+          <div class="theme-prev-main"><div class="theme-prev-bar"></div><div class="theme-prev-cards"><div class="theme-prev-box"></div><div class="theme-prev-box"></div></div></div>
+          <span class="theme-active-tag">Active</span>
+        </div>
+        <div class="theme-meta">
+          <div class="theme-name-row"><span class="theme-name">Emerald Botanical</span><span class="theme-mode-pill">Organic</span></div>
+          <div class="theme-desc">Flowing botanical leaf-wave linework on serene cleanroom sage &amp; jade.</div>
+        </div>
+      </button>
+
+      <button type="button" class="theme-card tp-aurora-glass" data-theme-option="aurora-glass" onclick="selectWorkspaceTheme('aurora-glass')">
+        <div class="theme-preview">
+          <div class="theme-prev-side"><div class="theme-prev-brand"></div><div class="theme-prev-nav act"></div><div class="theme-prev-nav"></div><div class="theme-prev-nav"></div></div>
+          <div class="theme-prev-main"><div class="theme-prev-bar"></div><div class="theme-prev-cards"><div class="theme-prev-box"></div><div class="theme-prev-box"></div></div></div>
+          <span class="theme-active-tag">Active</span>
+        </div>
+        <div class="theme-meta">
+          <div class="theme-name-row"><span class="theme-name">Aurora Glass</span><span class="theme-mode-pill">Dark Glass</span></div>
+          <div class="theme-desc">Northern-lights teal &amp; violet mesh ribbons with futuristic hex-weave glass.</div>
+        </div>
+      </button>
+
+      <button type="button" class="theme-card tp-sakura-marble" data-theme-option="sakura-marble" onclick="selectWorkspaceTheme('sakura-marble')">
+        <div class="theme-preview">
+          <div class="theme-prev-side"><div class="theme-prev-brand"></div><div class="theme-prev-nav act"></div><div class="theme-prev-nav"></div><div class="theme-prev-nav"></div></div>
+          <div class="theme-prev-main"><div class="theme-prev-bar"></div><div class="theme-prev-cards"><div class="theme-prev-box"></div><div class="theme-prev-box"></div></div></div>
+          <span class="theme-active-tag">Active</span>
+        </div>
+        <div class="theme-meta">
+          <div class="theme-name-row"><span class="theme-name">Sakura Marble</span><span class="theme-mode-pill">Editorial</span></div>
+          <div class="theme-desc">Art-deco scalloped arches on warm blush alabaster with deep plum sidebar.</div>
+        </div>
+      </button>
+    </div>
+  </div>
+</div>
 
 <script src="/static/js/app.js"></script>
 </body>

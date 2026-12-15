@@ -469,7 +469,58 @@ function initRegisterHelpers() {
   }
 }
 
+// =========================================================================
+// Designer Theme Studio (Instant Live Switch + Account Persistence)
+// =========================================================================
+function syncThemeCards(activeTheme) {
+  document.querySelectorAll('[data-theme-option]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-theme-option') === activeTheme);
+  });
+}
+
+function openThemeStudio() {
+  const modal = document.getElementById('theme-studio-modal');
+  if (!modal) return;
+  const current = document.documentElement.getAttribute('data-theme') || 'executive-gold';
+  syncThemeCards(current);
+  modal.classList.add('open');
+}
+
+function closeThemeStudio() {
+  const modal = document.getElementById('theme-studio-modal');
+  if (modal) modal.classList.remove('open');
+}
+
+function selectWorkspaceTheme(themeId) {
+  document.documentElement.setAttribute('data-theme', themeId);
+  syncThemeCards(themeId);
+  try {
+    localStorage.setItem('nkb_theme', themeId);
+  } catch (e) {}
+
+  fetch('/profile/theme', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json'
+    },
+    body: JSON.stringify({ theme: themeId })
+  }).catch(() => {});
+}
+
+function initThemeStudio() {
+  const current = document.documentElement.getAttribute('data-theme') || 'executive-gold';
+  try {
+    localStorage.setItem('nkb_theme', current);
+  } catch (e) {}
+  syncThemeCards(current);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeThemeStudio();
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  initThemeStudio();
   initSignaturePad();
   initChecklists();
   initDropzones();

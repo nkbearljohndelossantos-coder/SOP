@@ -67,10 +67,13 @@ func main() {
 	mux.HandleFunc("GET /profile", authSvc.RequireAuth(app.HandleProfilePage))
 	mux.HandleFunc("POST /profile/save", authSvc.RequireAuth(app.HandleProfileSaveAndLock))
 	mux.HandleFunc("POST /profile/security", authSvc.RequireAuth(app.HandleProfileUpdateSecurity))
+	mux.HandleFunc("POST /profile/avatar", authSvc.RequireAuth(app.HandleProfileAvatarUpload))
+	mux.HandleFunc("POST /profile/theme", authSvc.RequireAuth(app.HandleProfileUpdateTheme))
 	mux.HandleFunc("POST /profile/info", authSvc.RequireAuth(app.HandleProfileUpdateInfo))
 	mux.HandleFunc("POST /profile/signature/draw", authSvc.RequireAuth(app.HandleProfileSignatureDraw))
 	mux.HandleFunc("POST /profile/signature/upload", authSvc.RequireAuth(app.HandleProfileSignatureUpload))
 	mux.HandleFunc("GET /signatures/{filename}", authSvc.RequireAuth(app.HandleServeSignature))
+	mux.HandleFunc("GET /avatars/{filename}", authSvc.RequireAuth(app.HandleServeAvatar))
 
 	// Official NKB Word Templates (SOP & WIP) & Document Lifecycle
 	mux.HandleFunc("GET /template/download", authSvc.RequireAuth(app.HandleDownloadOfficialTemplate))

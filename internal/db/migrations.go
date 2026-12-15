@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS users (
 	role TEXT NOT NULL DEFAULT 'staff',
 	is_approver INTEGER NOT NULL DEFAULT 0,
 	signature_path TEXT NOT NULL DEFAULT '',
+	avatar_path TEXT NOT NULL DEFAULT '',
+	theme TEXT NOT NULL DEFAULT 'executive-gold',
 	signing_pin_hash TEXT NOT NULL DEFAULT '',
 	profile_locked INTEGER NOT NULL DEFAULT 0,
 	is_active INTEGER NOT NULL DEFAULT 1,
@@ -208,6 +210,8 @@ func Migrate(conn *sql.DB) error {
 	}
 	// Safely add profile_locked and multi-use invite columns to existing databases (no-op if already present)
 	_, _ = conn.Exec(`ALTER TABLE users ADD COLUMN profile_locked INTEGER NOT NULL DEFAULT 0`)
+	_, _ = conn.Exec(`ALTER TABLE users ADD COLUMN avatar_path TEXT NOT NULL DEFAULT ''`)
+	_, _ = conn.Exec(`ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'executive-gold'`)
 	_, _ = conn.Exec(`ALTER TABLE registration_invites ADD COLUMN max_uses INTEGER NOT NULL DEFAULT 0`)
 	_, _ = conn.Exec(`ALTER TABLE registration_invites ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0`)
 	_, _ = conn.Exec(`ALTER TABLE sops ADD COLUMN is_previous INTEGER NOT NULL DEFAULT 0`)

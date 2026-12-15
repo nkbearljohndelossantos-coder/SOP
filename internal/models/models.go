@@ -130,14 +130,46 @@ type User struct {
 	Role           string    `json:"role"` // admin, dept_head, staff
 	IsApprover     bool      `json:"is_approver"`
 	SignaturePath  string    `json:"signature_path"`
+	AvatarPath     string    `json:"avatar_path"`
+	Theme          string    `json:"theme"`
 	SigningPINHash string    `json:"-"`
 	ProfileLocked  bool      `json:"profile_locked"`
 	IsActive       bool      `json:"is_active"`
 	CreatedAt      time.Time `json:"created_at"`
 }
 
+const DefaultTheme = "executive-gold"
+
+var ValidThemes = map[string]bool{
+	"executive-gold":       true,
+	"obsidian-midnight":    true,
+	"industrial-blueprint": true,
+	"emerald-botanical":    true,
+	"aurora-glass":         true,
+	"sakura-marble":        true,
+}
+
+func NormalizeTheme(raw string) string {
+	t := strings.ToLower(strings.TrimSpace(raw))
+	if ValidThemes[t] {
+		return t
+	}
+	return DefaultTheme
+}
+
+func (u *User) ThemeOrDefault() string {
+	if u == nil {
+		return DefaultTheme
+	}
+	return NormalizeTheme(u.Theme)
+}
+
 func (u *User) HasSignature() bool {
 	return u != nil && u.SignaturePath != ""
+}
+
+func (u *User) HasAvatar() bool {
+	return u != nil && u.AvatarPath != ""
 }
 
 func (u *User) HasSigningPIN() bool {

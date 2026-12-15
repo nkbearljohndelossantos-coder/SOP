@@ -11,6 +11,7 @@ type Config struct {
 	DataDir      string
 	DBPath       string
 	SignDir      string
+	AvatarDir    string
 	UploadDir    string
 	PDFDir       string
 	FormsDir     string
@@ -40,6 +41,7 @@ func Load() (*Config, error) {
 		DataDir:      absDataDir,
 		DBPath:       filepath.Join(absDataDir, "sop.db"),
 		SignDir:      filepath.Join(absDataDir, "storage", "signatures"),
+		AvatarDir:    filepath.Join(absDataDir, "storage", "avatars"),
 		UploadDir:    filepath.Join(absDataDir, "storage", "uploads"),
 		PDFDir:       filepath.Join(absDataDir, "storage", "pdfs"),
 		FormsDir:     filepath.Join(absDataDir, "storage", "forms"),
@@ -48,7 +50,7 @@ func Load() (*Config, error) {
 		SecureCookie: os.Getenv("SOP_SECURE_COOKIE") == "true",
 	}
 
-	for _, dir := range []string{cfg.DataDir, cfg.SignDir, cfg.UploadDir, cfg.PDFDir, cfg.FormsDir} {
+	for _, dir := range []string{cfg.DataDir, cfg.SignDir, cfg.AvatarDir, cfg.UploadDir, cfg.PDFDir, cfg.FormsDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
 		}

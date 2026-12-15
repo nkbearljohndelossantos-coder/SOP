@@ -28,7 +28,7 @@ ENV SOP_SECURE_COOKIE=true
 
 WORKDIR /app
 COPY --from=builder /out/nkb-sop-server /app/nkb-sop-server
-RUN mkdir -p /app/data/storage/signatures /app/data/storage/uploads /app/data/storage/pdfs /app/data/storage/forms
+RUN mkdir -p /app/data/storage/signatures /app/data/storage/avatars /app/data/storage/uploads /app/data/storage/pdfs /app/data/storage/forms
 
 EXPOSE 4000
 
