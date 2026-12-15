@@ -348,6 +348,22 @@ function initPDFViewer() {
   if (zoomInBtn) zoomInBtn.addEventListener('click', () => { scale = Math.min(2.0, scale + 0.2); renderAllPages(); });
   if (zoomOutBtn) zoomOutBtn.addEventListener('click', () => { scale = Math.max(0.6, scale - 0.2); renderAllPages(); });
   if (zoomFitBtn) zoomFitBtn.addEventListener('click', () => { scale = 1.0; renderAllPages(); });
+
+  // Auto-refit PDF canvas smoothly whenever viewport width or device orientation changes
+  let lastStageW = stage.clientWidth;
+  let resizeTimer = null;
+  function handleAutoFit() {
+    const curW = stage.clientWidth;
+    if (!pdfDoc || Math.abs(curW - lastStageW) < 24) return;
+    lastStageW = curW;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { renderAllPages(); }, 180);
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(handleAutoFit).observe(stage);
+  } else {
+    window.addEventListener('resize', handleAutoFit);
+  }
 }
 
 // =========================================================================
